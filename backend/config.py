@@ -17,6 +17,11 @@ class Settings:
     # بنکەی زانیاری: بنەڕەت SQLite. بۆ PostgreSQL:
     #   DATABASE_URL=postgresql+psycopg2://user:password@localhost:5432/priceai
     DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{ROOT / 'priceai.db'}")
+    # سێرڤەرەکان (بۆ نموونە Northflank) «postgres://» یان «postgresql://» دەدەن. SQLAlchemy 2.1 بە بنەڕەت
+    # psycopg (v3) بەکاردەهێنێت؛ ئێمە psycopg2 مان هەیە (requirements.txt)، بۆیە driver ـەکە ڕوون دەکەینەوە
+    for _prefix in ("postgres://", "postgresql://"):
+        if DATABASE_URL.startswith(_prefix):
+            DATABASE_URL = "postgresql+psycopg2://" + DATABASE_URL[len(_prefix):]
     SECRET_KEY = os.getenv("SECRET_KEY") or ""
     TOKEN_HOURS = int(os.getenv("TOKEN_HOURS", "168"))  # 7 ڕۆژ
     ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
