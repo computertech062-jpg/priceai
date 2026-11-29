@@ -1,5 +1,5 @@
 // گرافە سادەکان بە SVG (بەبێ کتێبخانەی دەرەکی، بۆ ئەوەی بەبێ ئینتەرنێتیش کار بکات)
-import { esc, money, num } from "./ui.js";
+import { esc, money, moneyShort, num } from "./ui.js";
 
 const W = 640;
 
@@ -49,8 +49,8 @@ export function scatterChart(points, { size = 420, ariaLabel = "", xLabel = "", 
   const sy = (v) => pad.t + ih - (v / max) * ih;
   const grid = ticks(max).map((v) => `
     <line class="grid-line" x1="${pad.l}" x2="${size - pad.r}" y1="${sy(v)}" y2="${sy(v)}"/>
-    <text x="${pad.l - 8}" y="${sy(v) + 4}" text-anchor="end">${esc(money(v))}</text>
-    <text x="${sx(v)}" y="${size - pad.b + 18}" text-anchor="middle">${esc(money(v))}</text>`).join("");
+    <text x="${pad.l - 8}" y="${sy(v) + 4}" text-anchor="end">${esc(moneyShort(v))}</text>
+    <text x="${sx(v)}" y="${size - pad.b + 18}" text-anchor="middle">${esc(moneyShort(v))}</text>`).join("");
   const dots = points.map(([a, p]) =>
     `<circle cx="${sx(a)}" cy="${sy(p)}" r="4" style="fill:var(--accent);fill-opacity:.55"><title>${esc(`${money(a)} → ${money(p)}`)}</title></circle>`).join("");
   return `<div class="chart"><svg viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(ariaLabel)}">
@@ -80,7 +80,7 @@ export function histogramChart(counts, edges, { height = 240, ariaLabel = "" } =
     return `<rect x="${pad.l + i * bw + 1}" y="${pad.t + ih - h}" width="${bw - 2}" height="${h}" rx="3" style="fill:${fill};fill-opacity:.8"><title>${esc(`${money(edges[i])} … ${money(edges[i + 1])}: ${c}`)}</title></rect>`;
   }).join("");
   const labels = [0, Math.floor(counts.length / 2), counts.length].map((i) =>
-    `<text x="${pad.l + i * bw}" y="${height - 8}" text-anchor="middle">${esc(money(edges[i]))}</text>`).join("");
+    `<text x="${pad.l + i * bw}" y="${height - 8}" text-anchor="middle">${esc(moneyShort(edges[i]))}</text>`).join("");
   return `<div class="chart"><svg viewBox="0 0 ${W} ${height}" role="img" aria-label="${esc(ariaLabel)}">${grid}${bars}${labels}</svg></div>`;
 }
 
@@ -96,7 +96,7 @@ export function lineChart(data, { height = 200, ariaLabel = "", format = money }
   const sy = (v) => pad.t + ih - (v / max) * ih;
   const path = data.map((d, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(d.value).toFixed(1)}`).join(" ");
   const area = `${path} L${sx(data.length - 1)},${pad.t + ih} L${sx(0)},${pad.t + ih} Z`;
-  const grid = ticks(max).map((v) => `<line class="grid-line" x1="${pad.l}" x2="${W - pad.r}" y1="${sy(v)}" y2="${sy(v)}"/><text x="${pad.l - 8}" y="${sy(v) + 4}" text-anchor="end">${esc(format(v))}</text>`).join("");
+  const grid = ticks(max).map((v) => `<line class="grid-line" x1="${pad.l}" x2="${W - pad.r}" y1="${sy(v)}" y2="${sy(v)}"/><text x="${pad.l - 8}" y="${sy(v) + 4}" text-anchor="end">${esc((format === money ? moneyShort : format)(v))}</text>`).join("");
   const dots = data.map((d, i) => `<circle cx="${sx(i)}" cy="${sy(d.value)}" r="4" style="fill:var(--surface);stroke:var(--accent);stroke-width:2.5"><title>${esc(`${d.label}: ${format(d.value)}`)}</title></circle>`).join("");
   return `<div class="chart"><svg viewBox="0 0 ${W} ${height}" role="img" aria-label="${esc(ariaLabel)}">
     ${grid}<path d="${area}" style="fill:var(--accent);fill-opacity:.12"/>
@@ -150,7 +150,7 @@ export function timeChart(points, { height = 230, ariaLabel = "", format = money
   const ih = height - pad.t - pad.b;
   const sx = (d) => pad.l + ((ms(d) - x0) / (x1 - x0)) * iw;
   const sy = (v) => pad.t + ih - (v / max) * ih;
-  const grid = ticks(max).map((v) => `<line class="grid-line" x1="${pad.l}" x2="${W - pad.r}" y1="${sy(v)}" y2="${sy(v)}"/><text x="${pad.l - 8}" y="${sy(v) + 4}" text-anchor="end">${esc(format(v))}</text>`).join("");
+  const grid = ticks(max).map((v) => `<line class="grid-line" x1="${pad.l}" x2="${W - pad.r}" y1="${sy(v)}" y2="${sy(v)}"/><text x="${pad.l - 8}" y="${sy(v) + 4}" text-anchor="end">${esc((format === money ? moneyShort : format)(v))}</text>`).join("");
   const years = [];
   for (let y = new Date(x0).getUTCFullYear() + 1; y <= new Date(x1).getUTCFullYear(); y++) years.push(y);
   const yearTicks = years.map((y) => {

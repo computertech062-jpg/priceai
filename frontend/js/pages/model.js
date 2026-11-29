@@ -4,7 +4,7 @@ import { ensureModelInfo, ensureSchema, featureLabel } from "../app.js";
 import { hbars, histogramChart, scatterChart } from "../charts.js";
 import { icons } from "../icons.js";
 import { t } from "../i18n.js";
-import { esc, money, num, sampleBanner } from "../ui.js";
+import { esc, isIqd, money, num, sampleBanner } from "../ui.js";
 
 export async function render(el) {
   const [m, bt] = await Promise.all([ensureModelInfo(), api.forecastBacktest().catch(() => null), ensureSchema()]);
@@ -36,7 +36,7 @@ export async function render(el) {
             <tr class="${r.name === m.best_model ? "best" : ""}">
               <td style="font-weight:700">${esc(r.name)} ${r.name === m.best_model ? `<span class="badge badge-accent" style="margin-inline-start:6px">${esc(t("model.selected"))}</span>` : ""}
                 <div class="faint num" style="font-size:12px;font-weight:400">${esc(Object.entries(r.params).map(([k, v]) => `${k}=${v}`).join(", "))}</div></td>
-              <td class="num">${esc(money(r.cv.rmse))} <span class="faint">± ${esc(num(r.cv.rmse_std, 1))}</span></td>
+              <td class="num">${esc(money(r.cv.rmse))} <span class="faint">± ${esc(isIqd() ? money(r.cv.rmse_std) : num(r.cv.rmse_std, 1))}</span></td>
               <td class="num" style="font-weight:700">${esc(num(r.test.r2, 4))}</td>
               <td class="num">${esc(money(r.test.mae))}</td>
               <td class="num">${esc(money(r.test.rmse))}</td>

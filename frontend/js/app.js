@@ -3,7 +3,10 @@ import { api } from "./api.js";
 import { icons } from "./icons.js";
 import { applyLang, lang, t } from "./i18n.js";
 import { emit, isAdmin, logout, onChange, persist, store } from "./store.js";
-import { $, esc, toast } from "./ui.js";
+import { $, currencySymbol, esc, toast } from "./ui.js";
+
+// وەشانی Frontend (هەمان FRONTEND_BUILD لە backend/main.py). index.html بەمە دەزانێت JS ـەکە نوێیە
+window.__PAI_BUILD = "2026-11-30";
 
 const routes = {
   "": { page: () => import("./pages/home.js"), title: "nav.home" },
@@ -28,11 +31,45 @@ export function parseHash() {
   return { path: path.replace(/\/$/, ""), params: new URLSearchParams(qs) };
 }
 
-export function navigate(path, params = {}) {
+function hashFor(path, params = {}) {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "")).toString();
-  const target = `#/${path}${qs ? `?${qs}` : ""}`;
+  return `#/${path}${qs ? `?${qs}` : ""}`;
+}
+
+export function navigate(path, params = {}) {
+  const target = hashFor(path, params);
   if (location.hash === target) route();
   else location.hash = target;
+}
+
+// ---------- جوڵەی گواستنەوە (View Transitions) ----------
+// پەڕەکە دوای یەکەم پیشاندانی (پێش وەڵامی API) pagePainted() بانگ دەکات، بۆ ئەوەی جوڵەکە چاوەڕێی سێرڤەر نەکات.
+let paintedResolve = null;
+export function pagePainted() {
+  const done = paintedResolve;
+  paintedResolve = null;
+  done?.();
+}
+
+/**
+ * وەک navigate، بەڵام بە جوڵەی نەرم (بۆ نموونە وێنەی کارتێک دەچێتە سەری پەڕەی مۆبایلەکە).
+ * ئەگەر وێبگەڕەکە پشتگیری نەکات یان بەکارهێنەر «جوڵەی کەمتر» ی هەڵبژاردبێت، navigate ی ئاسایی.
+ */
+export function navigateAnimated(path, params = {}) {
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!document.startViewTransition || reduce) { navigate(path, params); return false; }
+  const target = hashFor(path, params);
+  const root = document.documentElement;
+  root.classList.add("vt"); // لە کاتی جوڵەکەدا fade-in ی پەڕەکان ناچالاکە (styles.css)
+  const vt = document.startViewTransition(() => new Promise((resolve) => {
+    const finish = () => { clearTimeout(timer); paintedResolve = null; window.scrollTo(0, 0); resolve(); };
+    const timer = setTimeout(finish, 1200); // ئەگەر پەڕەکە pagePainted ی بانگ نەکرد، جوڵەکە ناوەستێت
+    paintedResolve = finish;
+    history.pushState(history.state, "", target); // hashchange ڕوونادات، بۆیە route خۆمان بانگ دەکەین
+    route();
+  }));
+  vt.finished.finally(() => root.classList.remove("vt"));
+  return true;
 }
 
 export function href(path, params = {}) {
@@ -92,6 +129,8 @@ function renderChrome() {
           <button type="button" data-lang="ar" aria-pressed="${lang() === "ar"}" lang="ar">عربي</button>
           <button type="button" data-lang="en" aria-pressed="${lang() === "en"}" lang="en" class="num">EN</button>
         </div>
+        <button type="button" class="icon-btn cur-btn" id="cur-btn" aria-label="${esc(t(store.currency === "IQD" ? "nav.toUsd" : "nav.toIqd"))}"
+          title="${esc(t(store.currency === "IQD" ? "nav.toUsd" : "nav.toIqd"))}"><span class="num">${esc(store.currency === "IQD" ? "IQD" : "$")}</span></button>
         <button type="button" class="icon-btn" id="theme-btn" aria-label="${esc(t(store.theme === "dark" ? "nav.lightMode" : "nav.darkMode"))}">
           ${store.theme === "dark" ? icons.sun : icons.moon}
         </button>
@@ -119,7 +158,9 @@ function renderChrome() {
     `<a href="#/${p}" ${cur(p)}>${icons[ic]}<span>${esc(t(k))}</span></a>`).join("");
 
   $("#site-footer").innerHTML = `<div class="container">
-      <span>${esc(t("footer.project"))} · ${new Date().getFullYear()}</span>
+      <span>${esc(t("footer.project"))} · ${new Date().getFullYear()}${store.currency === "IQD"
+        ? ` · <span class="num" dir="ltr">1 $ = ${esc(store.iqdRate.toLocaleString("en-US", { maximumFractionDigits: 2 }))} ${esc(currencySymbol())}</span>`
+          + (isAdmin() ? ` · <a href="#/admin">${esc(t("footer.changeRate"))}</a>` : "") : ""}</span>
       <span class="row gap-16">${gated() ? "" : `<a href="#/model">${esc(t("nav.model"))}</a>`}<a href="/docs" target="_blank" rel="noopener">API</a><span class="num">PriceAI</span></span>
     </div>`;
 }
@@ -133,6 +174,15 @@ function bindChrome() {
       applyLang(store.lang);
       renderChrome();
       route();
+      return;
+    }
+    if (e.target.closest("#cur-btn")) {
+      store.currency = store.currency === "IQD" ? "USD" : "IQD";
+      document.documentElement.dataset.currency = store.currency;
+      persist();
+      renderChrome();
+      route(); // هەموو نرخەکانی پەڕەکە بە دراوی نوێ
+      $("#cur-btn")?.focus();
       return;
     }
     if (e.target.closest("#theme-btn")) {
@@ -209,6 +259,7 @@ export async function route() {
       icon: icons.alert, title: t("err.pageTitle"), body: t("err.network"),
       action: `<button class="btn btn-primary" onclick="location.reload()">${esc(t("common.retry"))}</button>` })}</div></div>`;
   }
+  pagePainted(); // ئەگەر پەڕەکە خۆی بانگی نەکردبێت
   if (!params.get("keepScroll")) window.scrollTo({ top: 0 });
 }
 
@@ -216,7 +267,13 @@ async function boot() {
   applyLang(store.lang);
   document.documentElement.dataset.theme = store.theme;
   // ئایا چوونەژوورەوە پێویستە؟ (ئەگەر سێرڤەر وەڵامی نەدایەوە، وا دادەنرێت کە پێویستە)
-  try { store.requireLogin = !!(await api.config()).require_login; } catch { store.requireLogin = true; }
+  document.documentElement.dataset.currency = store.currency;
+  try {
+    const cfg = await api.config();
+    store.requireLogin = !!cfg.require_login;
+    if (Number(cfg.iqd_per_usd) > 0) store.iqdRate = Number(cfg.iqd_per_usd);
+    store.iqdUpdatedAt = cfg.iqd_updated_at || null;
+  } catch { store.requireLogin = true; }
   bindChrome();
   onChange(() => renderChrome());
   window.addEventListener("hashchange", route);

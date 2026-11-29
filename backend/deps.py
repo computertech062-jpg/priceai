@@ -23,6 +23,12 @@ def get_predictor(request: Request):
     return predictor
 
 
+def get_catalog(request: Request):
+    """کاتالۆگی مۆبایلەکان یان None (بۆ وێنە؛ ئەگەر مۆدێل بار نەبووبێت هەڵە نییە)."""
+    predictor = getattr(request.app.state, "predictor", None)
+    return predictor.catalog if predictor is not None else None
+
+
 def get_price_history(request: Request):
     """مێژووی نرخ (data/price_history.csv). ئەگەر فایلەکە نوێ بووەوە، دووبارە بار دەکرێتەوە."""
     from .ml.history import DATA, PriceHistory

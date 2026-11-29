@@ -1,31 +1,42 @@
 // پەڕەی پێشبینیی نرخ — گرنگترین پەڕەی سیستەمەکە
 import { api } from "../api.js";
-import { ensureSchema, featureLabel, href, navigate } from "../app.js";
+import { ensureSchema, featureLabel, href, navigate, pagePainted } from "../app.js";
 import { timeChart } from "../charts.js";
-import { phoneSearch } from "../components/phoneSearch.js";
+import { bindImageFallback, phoneStage, shortName, similarCard, storageLabel, takePreview } from "../components/phoneCard.js";
+import { catalogHref, renderCatalog } from "../components/phoneCatalog.js";
 import { icons } from "../icons.js";
 import { isRtl, lang, t } from "../i18n.js";
 import { store } from "../store.js";
-import { $, countUp, debounce, emptyState, errorMessage, esc, money, num, pct, sampleBanner, setBusy, toast } from "../ui.js";
+import { $, countUp, currencySymbol, debounce, emptyState, errorMessage, esc, fromUsd, money, num, pct, sampleBanner, setBusy, toast, toUsd } from "../ui.js";
 
 const PRIMARY = ["brand", "release_year", "ram_gb", "storage_gb", "chipset_tier"];
 const VARIANT_FIELDS = ["ram_gb", "storage_gb"];
 
-// پێشبینی تەنها بۆ مۆبایلێکی ڕاستەقینەی ناو کاتالۆگ (S.phone) دەکرێت:
-//  - تایبەتمەندییەکان لە داتاکەوە دێن و قفڵن (تەنها بۆ پیشاندان).
-//  - تەنها یەکێک لە جۆرە ڕاستەقینەکانی (RAM + بیرگە) هەڵدەبژێردرێت — S.phone.configs[S.config].
-//  - تا مۆبایلێک هەڵنەبژێردرێت، هیچ فۆرم و پێشبینییەک نییە.
+// ئەم پەڕەیە دوو دۆخی هەیە:
+//  1. لیستی هەموو مۆبایلەکان بە وێنە (components/phoneCatalog.js) — کاتێک هیچ مۆبایلێک هەڵنەبژێردراوە.
+//  2. پێشبینیی مۆبایلێکی دیاریکراو (?phone=…). پێشبینی تەنها بۆ مۆبایلێکی ڕاستەقینەی ناو کاتالۆگ دەکرێت:
+//     - تایبەتمەندییەکان لە داتاکەوە دێن و قفڵن (تەنها بۆ پیشاندان).
+//     - تەنها یەکێک لە جۆرە ڕاستەقینەکانی (RAM + بیرگە) هەڵدەبژێردرێت — S.phone.configs[S.config].
 
 let S = null; // دۆخی پەڕەکە
 
 export function destroy() {
   S?.ctrl?.abort();
   S?.live?.cancel?.();
+  S?.catalog?.destroy();
   S = null;
+}
+
+function showCatalog(el, params, schema) {
+  S = { el, catalog: renderCatalog(el, params, { sample: schema.is_sample_data }) };
 }
 
 export async function render(el, params) {
   const schema = await ensureSchema();
+  if (!params.get("phone") && !params.get("history") && !params.get("q")) {
+    showCatalog(el, params, schema);
+    return;
+  }
   S = {
     el, schema, values: {}, phone: null, config: 0,
     asked: params.get("asked") || "", result: null, ctrl: null,
@@ -34,6 +45,7 @@ export async function render(el, params) {
 
   el.innerHTML = `
     <div class="container page">
+      <a class="back-link no-print" href="${esc(catalogHref())}">${icons.arrow}<span>${esc(t("cat.back"))}</span></a>
       <div class="page-head">
         <div><h1 class="page-title">${esc(t("predict.title"))}</h1><p class="page-sub">${esc(t("predict.sub"))}</p></div>
       </div>
@@ -41,25 +53,23 @@ export async function render(el, params) {
       <div class="split">
         <section class="side card stack gap-20" aria-labelledby="form-title" id="form-card">
           <h2 id="form-title" class="sr-only">${esc(t("predict.formTitle"))}</h2>
-          <div class="field">
-            <span class="field-label">${esc(t("predict.phoneName"))}</span>
-            <div id="p-search"></div>
-            <div id="p-phone-info"></div>
-          </div>
+          <div id="p-hero"><div class="p-hero"><div class="pc-stage skeleton"></div>
+            <div class="stack gap-8 grow"><div class="skeleton" style="height:12px;width:40%"></div><div class="skeleton" style="height:24px;width:75%"></div></div></div></div>
           <div id="p-variants"></div>
           <div id="p-fields" class="stack gap-20"></div>
           <button type="button" class="btn btn-primary btn-lg btn-block" id="p-go" hidden>${icons.sparkle}${esc(t("predict.go"))}</button>
           <p class="hint" style="text-align:center" id="p-save-note" hidden></p>
         </section>
-        <div class="main stack gap-24" id="p-result" aria-live="polite">
-          <div class="card">${emptyState({ icon: icons.phone, title: t("predict.emptyTitle"), body: t("predict.emptyBody") })}</div>
-        </div>
+        <div class="main stack gap-24" id="p-result" aria-live="polite"></div>
       </div>
     </div>`;
 
-  S.search = phoneSearch($("#p-search", el), {
-    onSelect: (p) => loadPhone(p.id, {}, true),
-  });
+  bindImageFallback(el);
+  renderLoading();
+  // ئەگەر لە کارتێکەوە هاتووین: وێنە و ناو یەکسەر (جوڵەی گواستنەوە چاوەڕێی API ناکات)
+  const pv = params.get("phone") ? takePreview(params.get("phone")) : null;
+  if (pv) renderHero(pv);
+  pagePainted();
   $("#p-go", el).addEventListener("click", () => predict({ save: true, button: $("#p-go", el) }));
   S.live = debounce(() => predict({ save: false, live: true }), 380);
   renderSaveNote();
@@ -74,25 +84,44 @@ export async function render(el, params) {
       const f = item.features || {};
       S.asked = item.asked_price ? String(item.asked_price) : "";
       const phone = item.phone_id ? await api.phone(item.phone_id).catch(() => null) : null;
+      if (!S) return;
       if (phone) {
         await loadPhone(phone.id, { ram: f.ram_gb, storage: f.storage_gb }, false);
         await predict({ save: false });
       } else {
-        S.search.setValue(item.phone_name || "");
-        S.search.focus();
+        // مۆبایلەکە ئیتر لە کاتالۆگدا نییە: لیستەکە بە ناوەکەیەوە پیشان بدە
         toast(t("err.phone_not_found"), "error");
+        toCatalog({ s: item.phone_name || "" });
       }
     } else if (params.get("q")) {
-      S.search.setValue(params.get("q"));
-      const first = await S.search.searchFirst(params.get("q"));
-      if (first) await loadPhone(first.id, {}, true);
-      else { S.search.focus(); toast(t("search.noResults"), "error"); }
-    } else {
-      S.search.focus();
+      // لە پەڕەی سەرەکییەوە: یەکسەر یەکەم مۆبایلی گونجاو. ئەگەر نەبوو، لیستەکە بە گەڕانەکەوە
+      const first = ((await api.search(params.get("q"))).results || [])[0];
+      if (!S) return;
+      if (first) {
+        await loadPhone(first.id, {}, true);
+        syncUrl();
+      } else {
+        toCatalog({ s: params.get("q") });
+      }
     }
   } catch (e) {
     toast(errorMessage(e), "error");
   }
+}
+
+// گۆڕین بۆ لیستی مۆبایلەکان بەبێ گۆڕینی مێژووی وێبگەڕ
+function toCatalog(p) {
+  const el = S.el;
+  const schema = S.schema;
+  destroy();
+  const params = new URLSearchParams(Object.entries(p).filter(([, v]) => v));
+  history.replaceState(history.state, "", href("predict", Object.fromEntries(params)));
+  showCatalog(el, params, schema);
+}
+
+// URL ی ئێستا = مۆبایل و جۆری هەڵبژێردراو (بۆ Refresh و هاوبەشکردن)
+function syncUrl() {
+  if (S?.phone) history.replaceState(history.state, "", href("predict", shareParams()));
 }
 
 // ---------------- مۆبایل و جۆرەکانی ----------------
@@ -101,16 +130,26 @@ async function loadPhone(id, { ram, storage } = {}, run = false) {
     const phone = await api.phone(id);
     if (!S) return;
     S.phone = phone;
-    S.search.setValue(phone.name);
     $("#p-go", S.el).hidden = false;
     $("#p-save-note", S.el).hidden = false;
     applyConfig(pickConfig(phone, ram, storage));
-    renderPhoneInfo();
+    renderHero();
+    renderColors();
     renderVariants();
     renderFields();
+    document.title = `${phone.name} · PriceAI`;
     if (run) await predict({ save: true });
   } catch (e) {
+    if (e.code === "phone_not_found" || e.status === 404) {
+      toast(t("err.phone_not_found"), "error");
+      if (S && !S.phone) toCatalog({});
+      return;
+    }
     toast(errorMessage(e), "error");
+    if (S && !S.result) {
+      $("#p-result", S.el).innerHTML = `<div class="card">${emptyState({ icon: icons.alert, title: t("err.pageTitle"), body: errorMessage(e),
+        action: `<a class="btn btn-primary" href="${esc(catalogHref())}">${esc(t("cat.back"))}</a>` })}</div>`;
+    }
   }
 }
 
@@ -136,36 +175,59 @@ function applyConfig(idx) {
   S.values.storage_gb = c.storage_gb;
 }
 
-function clearPhone() {
-  S.ctrl?.abort();
-  S.phone = null;
-  S.result = null;
-  S.liveOn = false;
-  renderPhoneInfo();
-  renderVariants();
-  renderFields();
-  $("#p-go", S.el).hidden = true;
-  $("#p-save-note", S.el).hidden = true;
-  const res = $("#p-result", S.el);
-  res.parentElement.classList.remove("has-result");
-  res.innerHTML = `<div class="card">${emptyState({ icon: icons.phone, title: t("predict.emptyTitle"), body: t("predict.emptyBody") })}</div>`;
+// سەری فۆرمەکە: وێنە و ناوی مۆبایلە هەڵبژێردراوەکە
+function renderHero(p = S.phone) {
+  const box = $("#p-hero", S.el);
+  if (!box || !p) return;
+  if (box.dataset.id === p.id) return; // هەمان مۆبایل (لە کارتەکەوە پیشان دراوە): دووبارە دروست ناکرێتەوە
+  box.dataset.id = p.id;
+  const meta = [p.chipset, p.release_year].filter(Boolean).join(" · ");
+  box.innerHTML = `
+    <div class="p-hero fade-in">
+      ${phoneStage(p, { eager: true })}
+      <div class="stack gap-4" style="min-width:0">
+        <span class="pc-brand">${esc(p.brand || "")}</span>
+        <h2 class="p-hero-name num">${esc(shortName(p.name, p.brand))}</h2>
+        ${meta ? `<span class="faint num" style="font-size:13px">${esc(meta)}</span>` : ""}
+        <div class="row wrap gap-12" style="margin-top:6px">
+          <span class="autofill-note">${icons.check}${esc(t("predict.autofilled"))}</span>
+          <a class="link-btn" href="${esc(catalogHref())}" style="font-size:13px">${esc(t("cat.change"))}</a>
+        </div>
+      </div>
+    </div>
+    <div id="p-colors"></div>`;
 }
 
-function renderPhoneInfo() {
-  const box = $("#p-phone-info", S.el);
-  if (!box) return;
-  if (S.phone) {
-    box.innerHTML = `<div class="row wrap between gap-8" style="margin-top:4px">
-        <span class="autofill-note">${icons.check}${esc(t("predict.autofilled"))}</span>
-        <button type="button" class="link-btn" id="p-clear" style="font-size:13px">${esc(t("predict.clear"))}</button>
-      </div>`;
-    $("#p-clear", box).addEventListener("click", () => { S.search.setValue(""); clearPhone(); S.search.focus(); });
-  } else {
-    box.innerHTML = "";
-  }
+// ڕەنگەکانی مۆبایلەکە: کرتە لەسەر ڕەنگێک وێنەکە دەگۆڕێت (ڕەنگ کاریگەری لەسەر نرخ نییە)
+function renderColors() {
+  const box = $("#p-colors", S.el);
+  const g = S.phone?.gallery || [];
+  if (!box || box.dataset.id === S.phone?.id) return;
+  box.dataset.id = S.phone.id;
+  if (g.length < 2) { box.innerHTML = ""; return; }
+  const label = (c, i) => c.color || t("predict.colorN", { n: i + 1 });
+  box.innerHTML = `
+    <div class="p-colors fade-in">
+      <div class="row between wrap gap-8">
+        <span class="field-label">${esc(t("predict.color"))}: <span class="num" id="p-color-name" style="font-weight:600">${esc(label(g[0], 0))}</span></span>
+        <span class="hint">${esc(t("predict.colorNote"))}</span>
+      </div>
+      <div class="p-swatches" role="radiogroup" aria-label="${esc(t("predict.color"))}">
+        ${g.map((c, i) => `<button type="button" class="p-swatch" role="radio" aria-checked="${i === 0}" data-c="${i}"
+          title="${esc(label(c, i))}" aria-label="${esc(label(c, i))}">
+          <img src="${esc(c.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.p-swatch').remove()"></button>`).join("")}
+      </div>
+    </div>`;
+  box.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => {
+    const c = g[Number(b.dataset.c)];
+    box.querySelectorAll("[data-c]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+    $("#p-color-name", box).textContent = label(c, Number(b.dataset.c));
+    // وێنەی سەرەوە و وێنەی بچووکی ئەنجامەکە
+    [S.el.querySelector(".p-hero .pc-stage img"), S.el.querySelector("#r-thumb .pc-stage img")].forEach((img) => {
+      if (img) img.src = c.image;
+    });
+  }));
 }
-
-function storageLabel(gb) { return gb >= 1024 ? `${gb / 1024} TB` : `${gb} GB`; }
 
 function renderVariants() {
   const box = $("#p-variants", S.el);
@@ -193,6 +255,7 @@ function renderVariants() {
     applyConfig(Number(b.dataset.v));
     box.querySelectorAll("[data-v]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     renderFields();
+    syncUrl();
     if (S.result) S.live(); else predict({ save: true });
   }));
 }
@@ -335,9 +398,12 @@ function buildResult() {
 
     <section class="card card-raised stack gap-24 fade-in" id="r-card" aria-labelledby="r-title">
       <div class="row wrap between gap-16" style="align-items:flex-start">
-        <div class="stack gap-6" style="min-width:0">
-          <h2 id="r-title" class="num" style="font-size:20px;font-weight:700"></h2>
-          <div class="row wrap gap-8" id="r-chips"></div>
+        <div class="row gap-14" style="min-width:0;align-items:center">
+          <div id="r-thumb" class="r-thumb"></div>
+          <div class="stack gap-6" style="min-width:0">
+            <h2 id="r-title" class="num" style="font-size:20px;font-weight:700"></h2>
+            <div class="row wrap gap-8" id="r-chips"></div>
+          </div>
         </div>
         <div class="row gap-8 no-print">
           <button type="button" class="icon-btn" id="r-share" aria-label="${esc(t("predict.share"))}" title="${esc(t("predict.share"))}">${icons.share}</button>
@@ -369,8 +435,8 @@ function buildResult() {
     <section class="card stack gap-16" aria-labelledby="v-title">
       <div class="row wrap between gap-12">
         <label for="v-asked" id="v-title" style="font-size:17px;font-weight:800">${esc(t("predict.askedTitle"))}</label>
-        <div class="input-group has-lead" style="width:170px">
-          <span class="unit lead">$</span>
+        <div class="input-group has-lead asked-group">
+          <span class="unit lead">${esc(currencySymbol())}</span>
           <input class="input input-num" id="v-asked" type="number" inputmode="decimal" min="0" placeholder="${esc(t("predict.askedPh"))}"
             style="font-size:18px;font-weight:700">
         </div>
@@ -423,12 +489,17 @@ function buildResult() {
 
     <section class="stack gap-14 no-print" aria-labelledby="s-title">
       <h2 id="s-title" class="card-title">${esc(t("predict.similar"))}</h2>
-      <div class="grid-cards" id="s-list" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"></div>
+      <div class="grid-cards" id="s-list" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))"></div>
     </section>`;
 
   const asked = $("#v-asked", S.el);
-  asked.value = S.asked;
-  asked.addEventListener("input", () => { S.asked = asked.value; updateVerdict(); });
+  // S.asked هەمیشە بە دۆلارە (بۆ API، مێژوو و لینک)؛ خانەکە بە دراوی هەڵبژێردراو نیشان دەدات و وەردەگرێت
+  asked.value = fromUsd(S.asked);
+  asked.addEventListener("input", () => {
+    const usd = toUsd(asked.value);
+    S.asked = Number.isFinite(usd) && usd > 0 ? String(Math.round(usd * 100) / 100) : "";
+    updateVerdict();
+  });
   $("#r-pdf", S.el).addEventListener("click", () => {
     $("#r-print-date", S.el).textContent = new Date().toLocaleString(lang() === "en" ? "en-US" : "en-GB");
     window.print();
@@ -450,6 +521,11 @@ function valueLabel(name, value) {
 
 function updateResult(r, prev) {
   $("#r-title", S.el).textContent = S.phone.name;
+  const thumb = $("#r-thumb", S.el);
+  if (thumb.dataset.id !== S.phone.id) {
+    thumb.dataset.id = S.phone.id;
+    thumb.innerHTML = phoneStage(S.phone, { eager: true });
+  }
   $("#r-chips", S.el).innerHTML = [
     `${r.features.ram_gb ?? "—"} GB RAM`, valueLabel("storage_gb", r.features.storage_gb),
     valueLabel("main_camera_mp", r.features.main_camera_mp), valueLabel("battery_mah", r.features.battery_mah),
@@ -689,16 +765,11 @@ function updateSimilar(r) {
   const list = $("#s-list", S.el);
   const items = r.similar || [];
   if (!items.length) { list.innerHTML = `<p class="muted">${esc(t("predict.noSimilar"))}</p>`; return; }
-  list.innerHTML = items.map((s) => `
-    <button type="button" class="phone-card" data-id="${esc(s.id)}" data-ram="${esc(s.ram_gb)}" data-storage="${esc(s.storage_gb)}">
-      <span class="p-name">${esc(s.name)}</span>
-      <span class="faint" style="font-size:13px"><bdi class="num">${esc(s.ram_gb)} GB · ${esc(storageLabel(s.storage_gb))}</bdi></span>
-      <span class="hint">${esc(t("predict.datasetPrice"))}</span>
-      <span class="p-price">${esc(money(s.price_usd))}</span>
-    </button>`).join("");
-  list.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => {
+  list.innerHTML = items.map(similarCard).join("");
+  list.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", async () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
-    loadPhone(b.dataset.id, { ram: b.dataset.ram, storage: b.dataset.storage }, true);
+    await loadPhone(b.dataset.id, { ram: b.dataset.ram, storage: b.dataset.storage }, true);
+    syncUrl();
   }));
 }
 

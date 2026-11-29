@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { icons } from "../icons.js";
 import { t } from "../i18n.js";
 import { debounce, esc } from "../ui.js";
+import { phoneThumb } from "./phoneCard.js";
 
 let uid = 0;
 
@@ -61,7 +62,7 @@ export function phoneSearch(root, opts) {
     list.innerHTML = results.map((p, i) => `
       <li role="option" id="${id}-o${i}" data-i="${i}" aria-selected="${i === active}">
         <span class="row gap-12" style="min-width:0">
-          <span class="phone-ico">${icons.phone}</span>
+          ${phoneThumb(p)}
           <span class="stack" style="min-width:0"><span class="s-name">${highlight(p.name, q)}</span><span class="s-meta">${esc(variantsLabel(p))}</span></span>
         </span>
         <span class="faint" style="font-size:12.5px">${esc(p.chipset || "")}</span>

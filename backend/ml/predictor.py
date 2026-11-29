@@ -38,6 +38,7 @@ class VariantError(ValueError):
 
 
 FIRST_5G_YEAR = 2019  # یەکەم مۆبایلەکانی 5G
+DEAL_SANE = (-60.0, 150.0)  # % ـی نرخی بازاڕ بەرامبەر AI کە باوەڕی پێدەکرێت (بڕوانە _compute_deals)
 
 
 class Predictor:
@@ -59,6 +60,37 @@ class Predictor:
         self.catalog = Catalog(df)
         self._defaults = self._compute_defaults(df)
         self._options = {c: sorted(df[c].dropna().astype(str).unique().tolist()) for c in F.CATEGORICAL}
+        self._compute_deals()
+
+    def _compute_deals(self):
+        """
+        نرخی AI بەرامبەر نرخی بازاڕ بۆ هەموو مۆبایلەکان (بۆ نیشانەی «مامەڵەی باش» لە لیستەکەدا).
+        هەمان جۆری بنەڕەتی پەڕەی پێشبینی (یەکەم جۆری نرخدار) و هەمان ژماردنی predict() بەکاردێت،
+        بۆیە ژمارەکان لەگەڵ پەڕەی مۆبایلەکە یەک دەگرنەوە. هەموو مۆبایلەکان بە یەک جار (≈0.1 چرکە).
+        """
+        rows, keys = [], []
+        for p in self.catalog.phones:
+            cfg = next((c for c in p["configs"] if c.get("price_usd")), None)
+            if not cfg:
+                continue
+            feats = {**p["specs"], "ram_gb": cfg["ram_gb"], "storage_gb": cfg["storage_gb"]}
+            anchor = self._anchor(feats, p["id"])
+            rows.append(anchor[0] if anchor else feats)
+            keys.append((p, cfg, anchor))
+        if not rows:
+            return
+        for (p, cfg, anchor), lp in zip(keys, self.pipeline.predict(to_frame(rows))):
+            lp = float(lp) + (sum(anchor[1].values()) if anchor else 0.0)
+            ai, low, high = (float(np.expm1(x)) for x in (lp, lp - self.q_log, lp + self.q_log))
+            market = float(cfg["price_usd"])
+            pct = (market - ai) / ai * 100
+            p["deal"] = {
+                "ai": round(ai), "market": round(market), "pct": round(pct, 1),
+                "status": self.verdict(ai, low, high, market)["status"],
+                "ram_gb": cfg["ram_gb"], "storage_gb": cfg["storage_gb"],
+                # جیاوازیی زۆر گەورە زۆرجار هەڵەی داتاکەیە (بۆ نموونە ৳10,500 لە جیاتی ৳105,000)، نەک مامەڵە
+                "reliable": DEAL_SANE[0] <= pct <= DEAL_SANE[1],
+            }
 
     # ---------- schema بۆ Frontend ----------
     def _compute_defaults(self, df):
@@ -87,7 +119,12 @@ class Predictor:
         return {"features": out, "groups": F.GROUPS, "is_sample_data": self.meta.get("is_sample_data", False)}
 
     # ---------- پشکنین ----------
-    def validate(self, raw):
+    def validate(self, raw, trusted=()):
+        """
+        trusted: ئەو تایبەتمەندییانەی لە خودی داتاکەوە دێن (مۆبایلی ناو کاتالۆگ). سنووری min/max یان
+        بۆ ناپشکنرێت، چونکە هەندێک مۆبایلی ڕاستەقینە لە دەرەوەی سنوورە ئاساییەکانن
+        (بۆ نموونە پاتری 15000mAh ی Blackview یان کێشی 400g).
+        """
         clean = {}
         for f in F.FEATURES:
             name = f["name"]
@@ -100,7 +137,7 @@ class Predictor:
                     v = float(v)
                 except (TypeError, ValueError):
                     raise FeatureError(name, "دەبێت ژمارە بێت")
-                if not math.isfinite(v) or v < f["min"] or v > f["max"]:
+                if not math.isfinite(v) or (name not in trusted and (v < f["min"] or v > f["max"])):
                     raise FeatureError(name, f"دەبێت لە نێوان {f['min']} و {f['max']} بێت")
             elif f["kind"] == "binary":
                 if isinstance(v, str):
@@ -166,9 +203,14 @@ class Predictor:
 
     def predict(self, raw, asked_price=None, with_explanation=True, with_similar=True, exclude_id=None,
                 phone_id=None):
-        feats = self.validate(raw)
         phone = self.catalog.by_id.get(phone_id) if phone_id else None
-        feats = self.lock(feats, phone) if phone else self.consistent(feats)
+        if phone:
+            # مۆبایلی ناو کاتالۆگ: تایبەتمەندییەکان لە داتاکەوەن (lock)؛ تەنها RAM و بیرگە لە بەکارهێنەرەوە دێن
+            locked = [k for k in F.ALL if k not in ("ram_gb", "storage_gb")]
+            feats = self.validate({**raw, **{k: phone["specs"].get(k) for k in locked}}, trusted=locked)
+            feats = self.lock(feats, phone)
+        else:
+            feats = self.consistent(self.validate(raw))
         anchor = self._anchor(feats, phone_id)
         X = to_frame([anchor[0] if anchor else feats])
         lp = float(self.pipeline.predict(X)[0])

@@ -1,6 +1,7 @@
 // یارمەتیدەرەکانی ڕووکار: escape، فۆرماتی ژمارە، toast، modal، جوڵەی ژمارە
 import { icons } from "./icons.js";
 import { isRtl, t, lang } from "./i18n.js";
+import { store } from "./store.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -12,12 +13,51 @@ export function esc(v) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+// ---------- دراو: داتا و API هەمیشە بە دۆلارن؛ تەنها پیشاندان دەگۆڕێت ($ یان دیناری عێراقی) ----------
+export const isIqd = () => store.currency === "IQD";
+export const currencySymbol = () => (isIqd() ? (lang() === "en" ? "IQD" : "د.ع") : "$");
+
+// دینار: بۆ نرخی گەورە 1,000 و بۆ بچووک 250 (بچووکترین دراوی عێراقی)
+function roundIqd(x) {
+  const step = Math.abs(x) >= 100000 ? 1000 : 250;
+  return Math.round(x / step) * step;
+}
+
 export function money(v, opts = {}) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+  if (isIqd()) {
+    const n = roundIqd(Number(v) * store.iqdRate);
+    const sign = n < 0 ? "−" : opts.sign && n > 0 ? "+" : "";
+    // ⁦…⁩: هەر بڕە پارەیەک یەکەیەکی چەپ-بۆ-ڕاستە. بەبێ ئەمە، ژمارەی دوای «د.ع» تێکەڵ دەبێت
+    // (بۆ نموونە «270,000 د.ع – 579,000 د.ع» وەک «د.ع 579,000 – …» دەردەکەوێت)
+    return `⁦${sign}${Math.abs(n).toLocaleString("en-US")} ${currencySymbol()}⁩`;
+  }
   const n = Math.round(Number(v));
   const s = Math.abs(n).toLocaleString("en-US");
   const sign = n < 0 ? "−" : opts.sign && n > 0 ? "+" : "";
   return `${sign}$${s}`;
+}
+
+/** کورت بۆ تەوەرەی گراف: $1,000 یان 1.45M (دینار). */
+export function moneyShort(v) {
+  if (!isIqd() || v === null || v === undefined) return money(v);
+  const x = Number(v) * store.iqdRate;
+  const a = Math.abs(x);
+  if (a >= 1e6) return `${+(x / 1e6).toFixed(a >= 1e7 ? 1 : 2)}M`;
+  if (a >= 1e3) return `${Math.round(x / 1e3)}K`;
+  return String(Math.round(x));
+}
+
+/** بۆ خانەی «نرخی وتراو»: ژمارەی نووسراو (بە دراوی هەڵبژێردراو) ← دۆلار، و بە پێچەوانەوە. */
+export function toUsd(typed) {
+  const x = parseFloat(typed);
+  if (!Number.isFinite(x)) return NaN;
+  return isIqd() ? x / store.iqdRate : x;
+}
+export function fromUsd(usd) {
+  const x = parseFloat(usd);
+  if (!Number.isFinite(x)) return "";
+  return String(isIqd() ? roundIqd(x * store.iqdRate) : Math.round(x * 100) / 100);
 }
 
 export function num(v, digits = 0) {

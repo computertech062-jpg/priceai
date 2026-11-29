@@ -518,14 +518,298 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; min-width
 .explain-text { background: var(--bg); border-radius: 12px; padding: 14px 16px; font-size: 15px; line-height: 1.9; color: var(--text); }
 [data-theme="light"] .explain-text { background: var(--bg-soft); }
 
-.phone-card {
-  display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 18px; background: var(--surface);
-  border: 1px solid var(--border); color: var(--text); text-align: start; width: 100%;
-  transition: transform .18s var(--ease), border-color .18s;
+/* ---------------- Phone cards (بە وێنە) ---------------- */
+/* وێنەکان پاشبنەمای سپییان هەیە: لەسەر «ستەیج» ێکی ڕووناک بە multiply، سپییەکە نامێنێت */
+.pc-stage {
+  position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 1 / 1;
+  margin: 8px 8px 0; border-radius: 14px; isolation: isolate;
+  background: radial-gradient(120% 95% at 50% 6%, #FFFFFF 0%, #F3F2FC 52%, #E6E7F5 100%);
 }
-.phone-card:hover { transform: translateY(-2px); border-color: var(--accent); color: var(--text); }
-.phone-card .p-name { font-family: var(--font-num); font-weight: 700; font-size: 15.5px; line-height: 1.35; }
-.phone-card .p-price { font-family: var(--font-num); font-weight: 700; font-size: 22px; direction: ltr; text-align: end; }
+[data-theme="dark"] .pc-stage { background: radial-gradient(120% 95% at 50% 6%, #F2F1FB 0%, #DEDFF1 58%, #CDD0E7 100%); }
+.pc-stage img {
+  width: 80%; height: 80%; object-fit: contain; mix-blend-mode: multiply;
+  transition: transform .4s var(--ease); animation: fade .35s var(--ease);
+}
+.pc-stage.skeleton { background-size: 200% 100%; }
+.pc-ph {
+  width: 36%; aspect-ratio: 9 / 18; border-radius: 14px; border: 3px solid #BDB6F2; background: rgba(255, 255, 255, .55);
+  display: grid; place-items: center; font-family: var(--font-num); font-weight: 700; font-size: 24px; color: #6A5BDE;
+}
+.pc-tags {
+  position: absolute; inset-inline: 10px; top: 10px; display: flex; justify-content: space-between; gap: 6px;
+  pointer-events: none; z-index: 1;
+}
+.pc-tag {
+  font-weight: 700; font-size: 11.5px; line-height: 1.6; padding: 1px 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, .88); color: #393C58; box-shadow: 0 1px 3px rgba(18, 21, 42, .10);
+}
+.pc-tag-5g { background: #5B4BDB; color: #FFFFFF; }
+/* نیشانەی مامەڵە (نرخی بازاڕ بەرامبەر AI). پاشبنەمای وێنەکە لە هەردوو ڕووکاردا ڕووناکە */
+.pc-deal {
+  position: absolute; inset-inline-start: 10px; bottom: 10px; z-index: 1; max-width: calc(100% - 20px);
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 800; line-height: 1.5; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(18, 21, 42, .14);
+}
+[dir="rtl"] .pc-deal { padding: 3px 8px 3px 10px; }
+.pc-deal svg { width: 13px; height: 13px; flex: none; }
+.pc-deal span { overflow: hidden; text-overflow: ellipsis; }
+.pc-deal b { font-family: var(--font-num); font-weight: 700; }
+.deal-great { background: #0F9F77; color: #FFFFFF; }
+.deal-good { background: #DDF6EE; color: #0A6B51; }
+.deal-over { background: #FDEBD8; color: #9A4F09; }
+.chip-deal { display: inline-flex; align-items: center; gap: 7px; }
+.chip-deal svg { width: 16px; height: 16px; color: var(--mint); }
+.chip-deal[aria-pressed="true"] { border-color: var(--mint); background: var(--mint-soft); }
+.cat-deal-note[hidden] { display: none; }
+
+.pcard {
+  position: relative; display: flex; flex-direction: column; width: 100%; padding: 0; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 20px; color: var(--text);
+  text-align: start; font: inherit;
+  transition: transform .22s var(--ease), border-color .22s, box-shadow .22s;
+}
+.pcard:hover, .pcard:focus-visible {
+  transform: translateY(-4px); color: var(--text); box-shadow: var(--shadow);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.pcard:hover .pc-stage img { transform: scale(1.07) translateY(-2px); }
+.pcard:focus-visible { outline-offset: 3px; border-radius: 20px; }
+[data-theme="light"] .pcard { box-shadow: 0 1px 2px rgba(18, 21, 42, .04); }
+[data-theme="light"] .pcard:hover { box-shadow: var(--shadow); }
+.pc-body { display: flex; flex-direction: column; gap: 3px; padding: 12px 16px 16px; flex: 1; min-width: 0; }
+.pc-brand { font-family: var(--font-num); font-size: 11.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--accent-text); }
+.pc-name {
+  font-family: var(--font-num); font-weight: 700; font-size: 16px; line-height: 1.3; min-height: 2.6em;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+[dir="rtl"] .pc-name, [dir="rtl"] .pc-mem { text-align: right; }
+.pc-mem { font-family: var(--font-num); font-size: 12.5px; color: var(--text-faint); }
+.pc-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 10px; }
+.pc-plabel { font-size: 11.5px; font-weight: 600; color: var(--text-faint); }
+.pc-price { font-family: var(--font-num); font-weight: 700; font-size: 21px; line-height: 1.15; letter-spacing: -.3px; white-space: nowrap; }
+.pc-price small { font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--text-faint); }
+.pc-go {
+  width: 36px; height: 36px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent-text); transition: background-color .2s, color .2s;
+}
+.pc-go svg { width: 17px; height: 17px; }
+[dir="rtl"] .pc-go svg { transform: scaleX(-1); }
+.pcard:hover .pc-go { background: var(--accent); color: var(--on-accent); }
+.pcard-sm .pc-stage { aspect-ratio: 4 / 3; }
+.pcard-sm .pc-name { min-height: 0; font-size: 15px; }
+.pcard-sm .pc-price { font-size: 19px; }
+.pcard-skel { pointer-events: none; }
+.pcard-skel .pc-body { gap: 10px; }
+
+/* ---------------- Catalog (هەموو مۆبایلەکان) ---------------- */
+.cat-toolbar { display: flex; flex-direction: column; gap: 16px; padding: 18px; margin-bottom: 24px; scroll-margin-top: calc(var(--header-h) + 12px); }
+.cat-search { padding-inline-end: 8px; }
+.cat-search input { font-size: 16.5px; min-height: 52px; }
+.cat-search input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.cat-clear {
+  width: 34px; height: 34px; border-radius: 50%; border: 0; flex: none; display: grid; place-items: center;
+  background: var(--surface-3); color: var(--text-muted);
+}
+.cat-clear:hover { color: var(--text); }
+.cat-clear svg { width: 16px; height: 16px; }
+.cat-clear[hidden] { display: none; }
+.cat-brands {
+  display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  padding-inline: 14px; margin-inline: -14px; scroll-behavior: smooth;
+}
+.cat-brands::-webkit-scrollbar { display: none; }
+.brand-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 14px;
+  border-radius: 999px; border: 1px solid var(--border-strong); background: transparent; color: var(--text-muted);
+  font-weight: 700; font-size: 14px; white-space: nowrap; transition: color .15s, background-color .15s, border-color .15s;
+}
+[dir="rtl"] .brand-chip { padding: 0 14px 0 8px; }
+.brand-chip .n {
+  font-size: 12px; font-weight: 600; color: var(--text-faint); background: var(--surface-3);
+  border-radius: 999px; padding: 1px 8px; min-width: 26px; text-align: center;
+}
+.brand-chip:hover { color: var(--text); border-color: var(--text-faint); }
+.brand-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.brand-chip[aria-pressed="true"] .n { background: color-mix(in srgb, var(--on-accent) 20%, transparent); color: var(--on-accent); }
+.cat-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.select-sm { min-height: 42px; font-size: 14px; font-weight: 600; border-radius: 11px; min-width: 168px; cursor: pointer; }
+.chip-sm { min-height: 42px; font-family: var(--font); font-size: 14px; border-radius: 11px; }
+.cat-count { margin-inline-start: auto; font-size: 14px; font-weight: 600; color: var(--text-faint); }
+.cat-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 18px;
+  transition: opacity .2s var(--ease);
+}
+.cat-grid[aria-busy="true"] { opacity: .5; pointer-events: none; }
+.cat-grid .pcard { animation: fade-up .35s var(--ease) both; }
+.cat-empty { grid-column: 1 / -1; }
+.cat-more { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 28px; }
+.cat-more .btn svg { width: 18px; height: 18px; }
+@media (max-width: 640px) {
+  .cat-toolbar { padding: 14px; gap: 12px; }
+  .select-sm { min-width: 0; flex: 1 1 140px; }
+  .cat-filters .select-wrap { flex: 1 1 140px; }
+  .cat-count { width: 100%; margin-inline-start: 0; }
+  .cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .pcard { border-radius: 16px; }
+  .pc-stage { margin: 6px 6px 0; border-radius: 11px; }
+  .pc-body { padding: 10px 12px 12px; }
+  .pc-name { font-size: 14px; }
+  .pc-price { font-size: 17px; }
+  .pc-price small { display: none; }
+  .pc-go { display: none; }
+  .pc-deal { inset-inline-start: 6px; bottom: 6px; max-width: calc(100% - 12px); font-size: 10.5px; gap: 4px; padding: 2px 7px 2px 6px; }
+  [dir="rtl"] .pc-deal { padding: 2px 6px 2px 7px; }
+  .pc-deal svg { width: 11px; height: 11px; }
+}
+
+/* ---------------- Selected phone (سەری فۆرمی پێشبینی) ---------------- */
+.back-link {
+  display: inline-flex; align-items: center; gap: 8px; margin: -12px 0 14px; padding: 6px 12px;
+  border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--text-muted);
+}
+.back-link:hover { background: var(--surface-3); color: var(--text); }
+.back-link svg { width: 18px; height: 18px; transform: scaleX(-1); }
+[dir="rtl"] .back-link svg { transform: none; }
+.p-hero { display: flex; align-items: center; gap: 18px; }
+.p-hero .pc-stage { margin: 0; width: 128px; flex: none; border-radius: 16px; }
+.p-hero .pc-stage img { width: 86%; height: 86%; }
+.p-hero-name { font-family: var(--font-num); font-size: 23px; font-weight: 700; line-height: 1.25; }
+[dir="rtl"] .p-hero-name { text-align: right; }
+/* ڕەنگەکانی مۆبایل */
+.p-colors { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.p-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.p-swatch {
+  width: 54px; height: 54px; padding: 3px; border-radius: 13px; border: 2px solid var(--border-strong); flex: none;
+  background: radial-gradient(circle at 50% 18%, #FFFFFF, #E7E8F5); display: grid; place-items: center;
+  transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.p-swatch img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.p-swatch:hover { border-color: var(--text-faint); transform: translateY(-1px); }
+.p-swatch[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent); }
+.r-thumb { flex: none; width: 64px; }
+.r-thumb:empty { display: none; }
+.r-thumb .pc-stage { margin: 0; border-radius: 12px; }
+.r-thumb .pc-ph { font-size: 14px; border-width: 2px; border-radius: 8px; }
+.gap-14 { gap: 14px; }
+@media (max-width: 520px) {
+  .p-hero { gap: 14px; }
+  .p-hero .pc-stage { width: 96px; }
+  .p-hero-name { font-size: 19px; }
+}
+
+/* پەڕەی بەڕێوەبردن: نرخی دۆلار بە دینار */
+.rate-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }
+.rate-form .input { font-size: 18px; font-weight: 700; }
+.rate-preview {
+  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 12px;
+  background: var(--accent-soft); color: var(--accent-text); font-size: 14px; direction: ltr;
+}
+.rate-preview strong { font-size: 18px; color: var(--text); }
+
+/* دراو: $ / دیناری عێراقی. ژمارەی دینار درێژترە، بۆیە هەندێک شوێن بچووکتر دەبێت */
+.cur-btn { width: auto; min-width: 42px; padding: 0 10px; font-weight: 800; font-size: 13.5px; color: var(--text); }
+.cur-btn .num { font-family: var(--font-num); }
+.asked-group { width: 170px; }
+[data-currency="IQD"] .asked-group { width: 230px; }
+[data-currency="IQD"] .input-group.has-lead .input { padding-left: 52px; }
+[data-currency="IQD"] .result-price { font-size: clamp(38px, 4.8vw, 58px); letter-spacing: -1.5px; }
+[data-currency="IQD"] #hp-price { font-size: 42px !important; }
+[data-currency="IQD"] .pc-price { font-size: 17px; }
+[data-currency="IQD"] .pc-price small { display: none; }
+[data-currency="IQD"] .pcard-sm .pc-price { font-size: 16px; }
+[data-currency="IQD"] .shap-row { grid-template-columns: minmax(100px, 150px) 1fr 118px; }
+[data-currency="IQD"] .shap-val { font-size: 13px; }
+[data-currency="IQD"] .stat-value { font-size: 24px; }
+[data-currency="IQD"] .h-stat strong { font-size: 17px; }
+@media (max-width: 520px) {
+  [data-currency="IQD"] .shap-row { grid-template-columns: 90px 1fr 96px; }
+  [data-currency="IQD"] .pc-price { font-size: 14.5px; }
+}
+@media (max-width: 440px) {
+  .brand-name { display: none; } /* شوێن بۆ دوگمەی دراو لە سەرەوە */
+}
+
+/* جوڵەی گواستنەوە: وێنەی کارتەکە دەچێتە سەری پەڕەی مۆبایلەکە (View Transitions API) */
+.p-hero .pc-stage { view-transition-name: phone-photo; }
+::view-transition-group(phone-photo) { animation-duration: .5s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-old(phone-photo), ::view-transition-new(phone-photo) { animation-duration: .5s; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; }
+.vt .page, .vt .fade-in, .vt .pc-stage img, .vt .cat-grid .pcard { animation: none !important; }
+
+/* وێنە لە خشتەکان (مێژوو، داشبۆرد) */
+.tbl-phone { display: inline-flex; align-items: center; gap: 10px; }
+a.tbl-phone:hover .num { color: var(--accent-text); }
+
+/* بەراوردکردن */
+.cmp-phone { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 16px; background: var(--bg); border: 1px solid var(--border); }
+[data-theme="light"] .cmp-phone { background: var(--bg-soft); }
+.cmp-phone .pc-stage { margin: 0; width: 84px; flex: none; border-radius: 12px; }
+.cmp-phone .pc-ph { font-size: 16px; border-width: 2px; border-radius: 9px; }
+.cmp-head-img { width: 96px; }
+.cmp-head-img .pc-stage { margin: 0; border-radius: 12px; }
+.cmp-head-img .pc-ph { font-size: 16px; border-width: 2px; border-radius: 9px; }
+
+/* پەڕەی سەرەکی: کارتی مۆبایلە بەناوبانگەکان (یەک لە دوای یەک) و ڕیزی مۆبایلەکان */
+.hp-showcase { width: 100%; max-width: 440px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.hp-card {
+  display: block; width: 100%; padding: 28px; border-radius: 26px; color: var(--text);
+  transition: transform .25s var(--ease), border-color .25s, box-shadow .25s;
+}
+.hp-card:hover { color: var(--text); transform: translateY(-3px); box-shadow: var(--shadow); border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); }
+.hp-name { font-weight: 700; font-size: 20px; line-height: 1.25; }
+[dir="rtl"] .hp-name { text-align: right; }
+.hp-market { font-size: 13px; margin-bottom: 16px; min-height: 1.5em; }
+.hp-why-label { width: 104px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-why-val { width: 64px; flex: none; text-align: end; font-weight: 700; font-size: 12.5px; }
+.hp-why-row[hidden] { display: none; }
+.hp-swap { animation: fade-up .45s var(--ease); }
+.hp-img { width: 76px; flex: none; }
+.hp-img .pc-stage { margin: 0; border-radius: 14px; }
+.hp-img .pc-stage img { animation: hp-in .55s var(--ease); }
+@keyframes hp-in { from { opacity: 0; transform: translateY(10px) scale(.92); } to { opacity: 1; transform: none; } }
+.hp-thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-height: 52px; }
+.hp-thumb {
+  position: relative; width: 52px; height: 52px; padding: 4px; border-radius: 14px; overflow: hidden; flex: none;
+  border: 2px solid var(--border-strong); background: radial-gradient(circle at 50% 18%, #FFFFFF, #E7E8F5);
+  transition: border-color .2s, transform .2s;
+}
+.hp-thumb img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.hp-thumb:hover { transform: translateY(-2px); border-color: var(--text-faint); }
+.hp-thumb[aria-pressed="true"] { border-color: var(--accent); transform: translateY(-2px); }
+.hp-prog { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; width: 0; background: var(--accent); }
+.hp-prog.run { animation: hp-progress 5s linear forwards; }
+.hp-showcase.paused .hp-prog { animation-play-state: paused; }
+@keyframes hp-progress { to { width: 100%; } }
+@media (max-width: 520px) {
+  .hp-card { padding: 20px; }
+  .hp-thumb { width: 44px; height: 44px; border-radius: 12px; }
+}
+.home-rail { display: flex; flex-direction: column; gap: 28px; padding-bottom: 40px; }
+.rail-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.rail {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(214px, 232px); gap: 16px;
+  overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px 2px 20px; margin: -6px -2px -20px;
+  scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; overscroll-behavior-x: contain;
+  transition: opacity .2s var(--ease);
+}
+.rail[aria-busy="true"] { opacity: .55; }
+.rail > .pcard { scroll-snap-align: start; }
+.rail-btn svg { width: 18px; height: 18px; }
+.rail-prev svg, [dir="rtl"] .rail-btn:not(.rail-prev) svg { transform: scaleX(-1); }
+[dir="rtl"] .rail-prev svg { transform: none; }
+.brands-list a { color: inherit; transition: color .15s; }
+.brands-list a:hover { color: var(--accent-text); }
+@media (max-width: 640px) {
+  .rail { grid-auto-columns: 46%; gap: 12px; }
+  .rail-btn { display: none; }
+}
+
+/* وێنەی بچووک لە لیستی پێشنیاری گەڕاندا */
+.phone-ico.has-img { background: radial-gradient(circle at 50% 20%, #FFFFFF, #E9E9F6); overflow: hidden; padding: 3px; }
+.phone-ico.has-img img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
 
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 0 var(--mint); animation: pulse 1.8s infinite; }
 .delta { font-family: var(--font-num); font-weight: 700; font-size: 14px; direction: ltr; unicode-bidi: isolate; }

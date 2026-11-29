@@ -49,6 +49,31 @@ def test_health(client):
     assert client.get("/api/health").json()["model_loaded"] is True
 
 
+def test_frontend_code_is_revalidated(client):
+    """JS/HTML: وێبگەڕ هەمیشە دەپرسێت (no-cache)، بۆ ئەوەی دوای نوێکردنەوە JS ی کۆن و نوێ تێکەڵ نەبن."""
+    for path in ("/", "/js/app.js", "/css/styles.css"):
+        r = client.get(path)
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
+    etag = client.get("/js/app.js").headers["etag"]
+    assert client.get("/js/app.js", headers={"If-None-Match": etag}).status_code == 304
+    img = client.app.state.predictor.catalog.phones[0]["image"]
+    if img and img.startswith("/img/"):
+        assert "max-age" in client.get(img).headers["cache-control"]  # وێنەکان کاش دەکرێن
+
+
+def test_stale_browser_cache_cleared_once(client):
+    """وێبگەڕی کۆن: یەکجار Clear-Site-Data (بە کوکی)، پاشان نا."""
+    client.cookies.clear()
+    first = client.get("/api/config")
+    assert first.headers.get("clear-site-data") == '"cache"'
+    assert client.get("/api/config").headers.get("clear-site-data") is None
+
+
+def test_config_has_iqd_rate(client):
+    """نرخی دینار بۆ دوگمەی $ / IQD (IQD_PER_USD)."""
+    assert client.get("/api/config").json()["iqd_per_usd"] > 100
+
+
 def test_frontend_served(client):
     r = client.get("/")
     assert r.status_code == 200 and "PriceAI" in r.text
@@ -121,6 +146,85 @@ def test_catalog_has_only_market_phones(client):
         assert not any(("ipad" in n) or (" tab " in f"{n} ") or (" pad " in f"{n} ") for n in names), (q, names)
 
 
+def test_browse_all_phones(client):
+    """لیستی هەموو مۆبایلەکان (پەڕەی پێشبینی): لاپەڕە، گەڕان، فلتەر و ڕیزکردن."""
+    r = client.get("/api/phones", params={"limit": 24}).json()
+    assert r["total"] > 1000 and len(r["items"]) == 24
+    item = r["items"][0]
+    for k in ("id", "name", "brand", "image", "price_min", "price_max", "ram", "storage", "release_year"):
+        assert k in item, k
+    years = [i["release_year"] for i in r["items"]]
+    assert years == sorted(years, reverse=True)  # ڕیزکردنی بنەڕەت: نوێترین
+    assert sum(b["count"] for b in r["brands"]) == r["total"]
+
+    page2 = client.get("/api/phones", params={"limit": 24, "offset": 24}).json()["items"]
+    assert not {i["id"] for i in page2} & {i["id"] for i in r["items"]}
+
+    found = client.get("/api/phones", params={"q": "galaxy a55"}).json()["items"]
+    assert found and found[0]["name"] == "Samsung Galaxy A55"
+
+    apple = client.get("/api/phones", params={"brand": "Apple", "sort": "price_asc", "limit": 96}).json()
+    assert apple["items"] and all(i["brand"] == "Apple" for i in apple["items"])
+    prices = [i["price_min"] for i in apple["items"]]
+    assert prices == sorted(prices)
+    # ژمارەی براندەکان فلتەری براند لەبەرچاو ناگرێت (بۆ ئەوەی بتوانرێت براندێکی تر هەڵبژێردرێت)
+    assert len(apple["brands"]) > 5
+
+    cheap = client.get("/api/phones", params={"max_price": 150, "five_g": True}).json()["items"]
+    assert all(i["price_min"] <= 150 and i["has_5g"] == 1 for i in cheap)
+    assert client.get("/api/phones", params={"sort": "bogus"}).status_code == 422
+
+
+def test_deals_match_prediction(client):
+    """نیشانەی مامەڵە لە لیستەکەدا هەمان نرخی AI ی پەڕەی پێشبینییە."""
+    r = client.get("/api/phones", params={"sort": "deal", "limit": 10}).json()
+    pcts = [i["deal"]["pct"] for i in r["items"]]
+    assert pcts == sorted(pcts) and pcts[0] < -10
+    assert all(i["deal"]["reliable"] for i in r["items"])  # هەڵەی داتا لە سەرەوە نییە
+    good = client.get("/api/phones", params={"deals": True, "limit": 96}).json()
+    assert good["total"] > 100 and all(i["deal"]["pct"] <= -10 for i in good["items"])
+    for item in r["items"][:3]:
+        d = item["deal"]
+        phone = client.get(f"/api/phones/{item['id']}").json()
+        res = client.post("/api/predict", json={
+            "features": {**phone["specs"], "ram_gb": d["ram_gb"], "storage_gb": d["storage_gb"]},
+            "phone_id": item["id"], "asked_price": d["market"], "explain": False, "similar": False}).json()
+        assert res["price"] == d["ai"]
+        assert res["verdict"]["status"] == d["status"]
+
+
+def test_phone_colors(client):
+    """ڕەنگەکانی مۆبایل (data/phone_gallery.csv) و ناوی ڕەنگ لە ناوی فایلەکەوە."""
+    import sys
+    sys.path.insert(0, "scripts")
+    from fetch_phone_images import color_label
+    assert color_label("https://x/Asus-Zenfone-8-Flip-ZS672KS-Glacier-Silver.jpg", "Asus Zenfone 8 Flip") == "Glacier Silver"
+    assert color_label("https://x/Vivo-Y74s-5G-Blue.jpg", "Vivo Y74s") == "Blue"
+    assert color_label("https://x/Samsung-Galaxy-S24-Plus-Onyx-Black.jpg", "Samsung Galaxy S24+") == "Onyx Black"
+    predictor = client.app.state.predictor
+    with_colors = [p for p in predictor.catalog.phones if p["gallery"]]
+    if not with_colors:
+        pytest.skip("data/phone_gallery.csv نییە")
+    p = client.get(f"/api/phones/{with_colors[0]['id']}").json()
+    assert len(p["gallery"]) >= 2 and all(g["image"] for g in p["gallery"])
+    assert "gallery" not in client.get("/api/phones", params={"limit": 1}).json()["items"][0]  # لیستەکە سووک دەمێنێتەوە
+
+
+def test_catalog_phone_outside_usual_ranges(client):
+    """مۆبایلی ناو کاتالۆگ کە تایبەتمەندییەکی لە دەرەوەی سنووری ئاساییە (پاتری 15000mAh، کێشی 400g) پێشبینی دەکرێت."""
+    from backend.ml import features as F
+    predictor = client.app.state.predictor
+    limits = {f["name"]: (f["min"], f["max"]) for f in F.FEATURES if f["kind"] == "numeric"}
+    odd = [p for p in predictor.catalog.phones
+           if any(p["specs"].get(k) is not None and not lo <= p["specs"][k] <= hi for k, (lo, hi) in limits.items())]
+    assert odd
+    for p in odd[:5]:
+        c = next(c for c in p["configs"] if c.get("price_usd"))
+        r = client.post("/api/predict", json={"features": {**p["specs"], "ram_gb": c["ram_gb"], "storage_gb": c["storage_gb"]},
+                                              "phone_id": p["id"], "explain": False, "similar": False})
+        assert r.status_code == 200, (p["name"], r.text)
+
+
 def test_history_flow(client):
     token = client.post("/api/auth/login", json={"email": "user@example.com",
                                                  "password": "password123"}).json()["token"]
@@ -131,9 +235,12 @@ def test_history_flow(client):
     assert pid
     hist = client.get("/api/history", headers=auth(token)).json()
     assert hist["total"] == 1 and hist["items"][0]["phone_name"] == phone["name"]
+    assert hist["items"][0]["image"] == phone["image"]  # وێنەی مۆبایل لە مێژوودا
+    assert client.get(f"/api/history/{pid}", headers=auth(token)).json()["image"] == phone["image"]
     assert client.get("/api/history", params={"q": "zzz"}, headers=auth(token)).json()["total"] == 0
     dash = client.get("/api/dashboard", headers=auth(token)).json()
     assert dash["total"] == 1 and dash["admin"] is None
+    assert dash["recent"][0]["image"] == phone["image"]
     assert client.delete(f"/api/history/{pid}", headers=auth(token)).json()["ok"]
     assert client.get("/api/history", headers=auth(token)).json()["total"] == 0
 
@@ -155,6 +262,23 @@ def test_admin_endpoints(client):
     assert client.get("/api/auth/me", headers=auth(user)).status_code == 403
     me = next(u for u in users if u["email"] == "admin@example.com")
     assert client.delete(f"/api/admin/users/{me['id']}", headers=auth(admin)).status_code == 400
+
+
+def test_admin_sets_dollar_rate(client):
+    """Admin نرخی دۆلار بە دینار دەگۆڕێت (ڕۆژانە)؛ هەمووان لە /api/config دەیبینن."""
+    admin = client.post("/api/auth/login", json={"email": "admin@example.com",
+                                                 "password": "password123"}).json()["token"]
+    user = register(client, "rate@example.com")["token"]
+    assert client.put("/api/admin/iqd-rate", json={"iqd_per_usd": 1600}, headers=auth(user)).status_code == 403
+    assert client.put("/api/admin/iqd-rate", json={"iqd_per_usd": 1600}).status_code == 401
+    # هەڵەی باو: نرخی 100 دۆلار (166750) لە جیاتی 1 دۆلار
+    assert client.put("/api/admin/iqd-rate", json={"iqd_per_usd": 166750}, headers=auth(admin)).status_code == 422
+    r = client.put("/api/admin/iqd-rate", json={"iqd_per_usd": 1667.5}, headers=auth(admin)).json()
+    assert r["iqd_per_usd"] == 1667.5 and r["updated_by"] and r["updated_at"]
+    cfg = client.get("/api/config").json()
+    assert cfg["iqd_per_usd"] == 1667.5 and cfg["iqd_updated_at"]
+    client.put("/api/admin/iqd-rate", json={"iqd_per_usd": 1670}, headers=auth(admin))  # نوێکردنەوەی دووەم
+    assert client.get("/api/config").json()["iqd_per_usd"] == 1670
 
 
 def test_compare(client):
@@ -186,7 +310,7 @@ def login_required(monkeypatch):
 def test_login_wall_blocks_guests(client, login_required):
     assert client.get("/api/config").json()["require_login"] is True
     assert "ar" in client.get("/api/config").json()["languages"]
-    for method, url in [("get", "/api/features"), ("get", "/api/phones/search?q=a55"),
+    for method, url in [("get", "/api/features"), ("get", "/api/phones/search?q=a55"), ("get", "/api/phones"),
                         ("get", "/api/model"), ("post", "/api/predict"), ("post", "/api/compare")]:
         r = getattr(client, method)(url, **({"json": {"features": {}}} if method == "post" else {}))
         assert r.status_code == 401, (url, r.status_code)

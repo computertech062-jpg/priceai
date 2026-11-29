@@ -53,6 +53,11 @@ class CompareIn(BaseModel):
     items: list[CompareItem] = Field(min_length=2, max_length=3)
 
 
+class IqdRateIn(BaseModel):
+    """نرخی 1 دۆلار بە دینار. سنوورەکە هەڵەی وەک نووسینی نرخی 100 دۆلار (166750) ڕەت دەکاتەوە."""
+    iqd_per_usd: float = Field(ge=500, le=5000)
+
+
 class UserUpdate(BaseModel):
     role: Literal["user", "admin"] | None = None
     is_active: bool | None = None

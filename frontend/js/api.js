@@ -50,6 +50,7 @@ export const api = {
   config: () => request("GET", "/config"),
   features: () => request("GET", "/features"),
   search: (q, signal) => request("GET", "/phones/search", { query: { q, limit: 8 }, signal }),
+  browse: (query, signal) => request("GET", "/phones", { query, signal }),
   phone: (id) => request("GET", `/phones/${encodeURIComponent(id)}`),
   brands: () => request("GET", "/phones/brands"),
   forecast: (id, ram, storage, aiPrice) => request("GET", `/phones/${encodeURIComponent(id)}/forecast`, { query: { ram, storage, ai_price: aiPrice } }),
@@ -70,5 +71,7 @@ export const api = {
   adminUpdateUser: (id, data) => request("PATCH", `/admin/users/${id}`, { body: data }),
   adminDeleteUser: (id) => request("DELETE", `/admin/users/${id}`),
   adminPredictions: () => request("GET", "/admin/predictions"),
+  adminIqdRate: () => request("GET", "/admin/iqd-rate"),
+  adminSetIqdRate: (iqdPerUsd) => request("PUT", "/admin/iqd-rate", { body: { iqd_per_usd: iqdPerUsd } }),
   health: () => request("GET", "/health"),
 };

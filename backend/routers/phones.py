@@ -13,6 +13,22 @@ def features(predictor=Depends(get_predictor)):
     return predictor.schema()
 
 
+@router.get("/phones")
+def browse(q: str = Query("", max_length=80), brand: str | None = Query(None, max_length=60),
+           min_price: float | None = Query(None, ge=0), max_price: float | None = Query(None, gt=0),
+           year: int | None = Query(None, ge=2000, le=2100), five_g: bool | None = None,
+           deals: bool = False,
+           sort: str = Query("relevance", pattern="^(relevance|newest|price_asc|price_desc|name|deal)$"),
+           offset: int = Query(0, ge=0), limit: int = Query(24, ge=1, le=96),
+           predictor=Depends(get_predictor)):
+    """
+    هەموو مۆبایلەکان (بە وێنە) بۆ پەڕەی پێشبینی: گەڕان، فلتەری براند/نرخ/ساڵ/5G/مامەڵەی باش، ڕیزکردن، لاپەڕە.
+    هەر مۆبایلێک deal ی هەیە: نرخی AI بەرامبەر نرخی بازاڕ (pct < 0 واتە لە بازاڕ هەرزانترە لە نرخی AI).
+    """
+    return predictor.catalog.browse(q, brand=brand or None, min_price=min_price, max_price=max_price,
+                                    year=year, five_g=five_g, deals=deals, sort=sort, offset=offset, limit=limit)
+
+
 @router.get("/phones/search")
 def search(q: str = Query("", max_length=80), limit: int = Query(8, ge=1, le=20),
            predictor=Depends(get_predictor)):

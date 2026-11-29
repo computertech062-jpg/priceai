@@ -16,6 +16,9 @@ export const store = {
   user: saved.user || null,
   theme: saved.theme || "dark",
   lang: saved.lang || "ku",
+  currency: saved.currency === "IQD" ? "IQD" : "USD", // پیشاندانی نرخەکان (داتا هەمیشە بە دۆلارە)
+  iqdRate: 1450,        // لە /api/config وەردەگیرێت (Admin لە پەڕەی بەڕێوەبردن دەیگۆڕێت)
+  iqdUpdatedAt: null,
   schema: null,         // /api/features
   modelInfo: null,      // /api/model
   compareQueue: [],     // مۆبایلەکان بۆ بەراوردکردن
@@ -24,7 +27,7 @@ export const store = {
 };
 
 export function persist() {
-  write({ token: store.token, user: store.user, theme: store.theme, lang: store.lang });
+  write({ token: store.token, user: store.user, theme: store.theme, lang: store.lang, currency: store.currency });
 }
 
 export function setAuth(token, user) {

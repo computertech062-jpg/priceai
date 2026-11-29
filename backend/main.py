@@ -9,16 +9,18 @@ PriceAI — دەستپێکی Backend.
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from .config import settings
-from .database import Base, SessionLocal, engine
+from .database import Base, SessionLocal, engine, get_db
 from .models import User
 from .routers import admin, auth, dashboard, history, phones, predict
 from .security import hash_password
+from .services import iqd_rate
 
 log = logging.getLogger("priceai")
 
@@ -70,10 +72,42 @@ for r in (auth.router, phones.router, predict.router, history.router, dashboard.
     app.include_router(r)
 
 
+# وێبگەڕێک کە پێش ئەم وەشانە سایتەکەی کردبێتەوە، فایلی JS ـی کۆنی لە کاشدا هەیە (بەبێ no-cache).
+# یەکجار (کوکی pai_cache) پێی دەڵێین کاشەکە پاک بکاتەوە. /api/config لە سەرەتای هەموو پەڕەیەکدا داوا دەکرێت.
+FRONTEND_BUILD = "2026-11-30"
+
+
+@app.middleware("http")
+async def clear_stale_browser_cache(request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/api/config" and request.cookies.get("pai_cache") != FRONTEND_BUILD:
+        response.headers["Clear-Site-Data"] = '"cache"'
+        response.set_cookie("pai_cache", FRONTEND_BUILD, max_age=365 * 24 * 3600, samesite="lax", httponly=True)
+    return response
+
+
+class Frontend(StaticFiles):
+    """
+    فایلەکانی Frontend. JS/CSS/HTML: «no-cache» واتە وێبگەڕ هەموو جارێک دەپرسێت ئایا گۆڕاون
+    (ئەگەر نەگۆڕابوون 304 ی بچووک دەگەڕێتەوە). بەبێ ئەمە، دوای نوێکردنەوەی پرۆژەکە وێبگەڕ
+    تێکەڵەیەک لە JS ی کۆن و نوێ بەکاردەهێنێت و پەڕەکان تێکدەچن. وێنەکان وەک خۆیان کاش دەکرێن.
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if path.replace("\\", "/").startswith("img/"):  # لە Windows ـدا path بە \ ـە
+            response.headers.setdefault("Cache-Control", "public, max-age=604800")
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 @app.get("/api/config", tags=["System"])
-def public_config():
-    """ڕێکخستنە گشتییەکان بۆ Frontend (پێش چوونەژوورەوە)."""
-    return {"require_login": settings.REQUIRE_LOGIN, "languages": ["ku", "ar", "en"]}
+def public_config(db: Session = Depends(get_db)):
+    """ڕێکخستنە گشتییەکان بۆ Frontend (پێش چوونەژوورەوە). نرخی دۆلار: Admin لە پەڕەی بەڕێوەبردن دەیگۆڕێت."""
+    rate = iqd_rate(db, settings.IQD_PER_USD)
+    return {"require_login": settings.REQUIRE_LOGIN, "languages": ["ku", "ar", "en"],
+            "iqd_per_usd": rate["iqd_per_usd"], "iqd_updated_at": rate["updated_at"]}
 
 
 @app.get("/api/health", tags=["System"])
@@ -83,4 +117,4 @@ def health():
 
 
 # Frontend (دەبێت لە کۆتاییدا بێت، دوای هەموو API ـەکان)
-app.mount("/", StaticFiles(directory=settings.FRONTEND_DIR, html=True), name="frontend")
+app.mount("/", Frontend(directory=settings.FRONTEND_DIR, html=True), name="frontend")

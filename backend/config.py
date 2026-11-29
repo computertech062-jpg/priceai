@@ -26,6 +26,8 @@ class Settings:
     REQUIRE_LOGIN = os.getenv("REQUIRE_LOGIN", "1").strip().lower() not in ("0", "false", "no", "off")
     CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
     DATA_PATH = os.getenv("DATA_PATH") or None
+    # نرخی دینار بۆ پیشاندانی نرخەکان بە IQD (چەند دینار = 1 دۆلار، نرخی بازاڕ)
+    IQD_PER_USD = float(os.getenv("IQD_PER_USD", "1450"))
     FRONTEND_DIR = ROOT / "frontend"
 
 

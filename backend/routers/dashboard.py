@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_current_user, get_predictor, require_login
 from ..models import Prediction, User
-from ..services import dashboard as build_dashboard
+from ..services import attach_images, dashboard as build_dashboard
 
 router = APIRouter(prefix="/api", tags=["Dashboard"])
 
@@ -21,7 +21,9 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(get_current_us
             "active_users": db.scalar(select(func.count(User.id)).where(User.is_active.is_(True))) or 0,
             "predictions": db.scalar(select(func.count(Prediction.id))) or 0,
         }
-    return build_dashboard(preds, predictor.model_info(), admin=admin)
+    out = build_dashboard(preds, predictor.model_info(), admin=admin)
+    attach_images(out["recent"], predictor.catalog)
+    return out
 
 
 @router.get("/model", dependencies=[Depends(require_login)])

@@ -28,6 +28,29 @@ def prediction_out(p, full=False):
     return out
 
 
+IQD_RATE_KEY = "iqd_per_usd"
+
+
+def iqd_rate(db, default):
+    """نرخی دۆلار بە دینار: ئەوەی Admin دایناوە، ئەگەرنا IQD_PER_USD ی .env."""
+    from .models import Setting
+    s = db.get(Setting, IQD_RATE_KEY)
+    try:
+        rate = float(s.value) if s else float(default)
+    except ValueError:
+        rate = float(default)
+    return {"iqd_per_usd": rate, "updated_at": iso(s.updated_at) if s else None,
+            "updated_by": s.updated_by if s else None}
+
+
+def attach_images(items, catalog):
+    """وێنەی مۆبایل بۆ هەر پێشبینییەک (ئەگەر مۆبایلەکە هێشتا لە کاتالۆگدا هەبێت)."""
+    for it in items:
+        phone = catalog.by_id.get(it.get("phone_id")) if catalog is not None and it.get("phone_id") else None
+        it["image"] = phone["image"] if phone else None
+    return items
+
+
 def phone_name_for(body_name, features):
     if body_name:
         return body_name.strip()[:160]

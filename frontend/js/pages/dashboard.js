@@ -2,6 +2,7 @@
 import { api } from "../api.js";
 import { href } from "../app.js";
 import { barChart, donutChart, hbars } from "../charts.js";
+import { phoneThumb } from "../components/phoneCard.js";
 import { icons } from "../icons.js";
 import { t } from "../i18n.js";
 import { store } from "../store.js";
@@ -70,7 +71,7 @@ export async function render(el) {
         ${d.recent.length ? `<div class="table-wrap"><table class="table"><thead><tr>
             <th>${esc(t("history.phone"))}</th><th>${esc(t("history.specs"))}</th><th>${esc(t("predict.estimated"))}</th><th>${esc(t("history.result"))}</th><th>${esc(t("history.when"))}</th></tr></thead>
           <tbody>${d.recent.map((p) => `<tr>
-            <td class="num" style="font-weight:700"><a href="${esc(href("predict", { history: p.id }))}" style="color:var(--text)">${esc(p.phone_name)}</a></td>
+            <td><a class="tbl-phone" href="${esc(href("predict", { history: p.id }))}" style="color:var(--text)">${phoneThumb(p)}<span class="num" style="font-weight:700">${esc(p.phone_name)}</span></a></td>
             <td class="num muted">${esc(p.ram_gb ?? "—")} / ${esc(p.storage_gb ?? "—")} GB</td>
             <td class="num" style="font-weight:700">${esc(money(p.price))}</td>
             <td>${verdictBadge(p.verdict)}</td>

@@ -1,11 +1,12 @@
 // بەراوردکردنی 2 یان 3 مۆبایل
 import { api } from "../api.js";
 import { ensureSchema, featureLabel, href } from "../app.js";
+import { bindImageFallback, phoneStage, shortName } from "../components/phoneCard.js";
 import { phoneSearch } from "../components/phoneSearch.js";
 import { icons } from "../icons.js";
 import { lang, t } from "../i18n.js";
 import { store } from "../store.js";
-import { $, emptyState, errorMessage, esc, money, num, pct, setBusy, toast, verdictBadge } from "../ui.js";
+import { $, currencySymbol, emptyState, errorMessage, esc, money, num, pct, setBusy, toast, toUsd, verdictBadge } from "../ui.js";
 
 let S = null;
 const ROWS = ["ram_gb", "storage_gb", "chipset_tier", "main_camera_mp", "front_camera_mp", "battery_mah",
@@ -33,6 +34,7 @@ export async function render(el) {
       </div>
       <div id="c-result" style="margin-top:32px" aria-live="polite"></div>
     </div>`;
+  bindImageFallback(el);
   // بارکردنی زانیاریی مۆبایلە ڕیزکراوەکان
   await Promise.all(S.slots.map(async (s) => {
     if (!s.phoneId) return;
@@ -62,12 +64,20 @@ function renderSlots() {
       </div>
       <div data-search></div>
       ${s.phone ? `
+        <div class="cmp-phone fade-in">
+          ${phoneStage(s.phone)}
+          <div class="stack gap-2" style="min-width:0">
+            <span class="pc-brand">${esc(s.phone.brand || "")}</span>
+            <strong class="num" style="font-size:17px;line-height:1.3">${esc(shortName(s.phone.name, s.phone.brand))}</strong>
+            <span class="faint num" style="font-size:12.5px">${esc([s.phone.chipset, s.phone.release_year].filter(Boolean).join(" · "))}</span>
+          </div>
+        </div>
         <div class="field"><label for="c-var-${i}">${esc(t("predict.whichVariant"))}</label>
           <div class="select-wrap"><select class="select num" id="c-var-${i}" data-variant="${i}">
             ${s.phone.configs.map((c, j) => `<option value="${j}" ${j === s.variant ? "selected" : ""}>\u2066${c.ram_gb} GB · ${c.storage_gb >= 1024 ? `${c.storage_gb / 1024} TB` : `${c.storage_gb} GB`}${c.verified ? "" : " ≈"}\u2069</option>`).join("")}
           </select></div></div>` : s.features ? `<span class="badge badge-neutral" style="align-self:flex-start">${esc(t("compare.customSpecs"))}</span>` : ""}
       <div class="field"><label for="c-ask-${i}">${esc(t("compare.asked"))}</label>
-        <div class="input-group"><input class="input input-num" id="c-ask-${i}" data-asked="${i}" type="number" min="0" inputmode="decimal" value="${esc(s.asked)}" placeholder="${esc(t("compare.optional"))}"><span class="unit">USD</span></div>
+        <div class="input-group"><input class="input input-num" id="c-ask-${i}" data-asked="${i}" type="number" min="0" inputmode="decimal" value="${esc(s.asked)}" placeholder="${esc(t("compare.optional"))}"><span class="unit">${esc(currencySymbol() === "$" ? "USD" : currencySymbol())}</span></div>
       </div>
     </div>`).join("");
 
@@ -116,7 +126,7 @@ async function run(btn) {
   if (slots.length < 2) { toast(t("compare.needTwo"), "error"); return; }
   const items = slots.map((s) => ({
     features: s.features, phone_id: s.phoneId, phone_name: s.name,
-    asked_price: parseFloat(s.asked) > 0 ? parseFloat(s.asked) : null,
+    asked_price: toUsd(s.asked) > 0 ? Math.round(toUsd(s.asked) * 100) / 100 : null, // API بە دۆلار
   }));
   setBusy(btn, true);
   const out = $("#c-result", S.el);
@@ -154,7 +164,8 @@ function renderResult(res, slots) {
     return new Set(vals.map((v, i) => (v === target ? i : -1)).filter((i) => i >= 0));
   };
   const col = (i) => `<th scope="col" style="min-width:180px">
-      <div class="stack gap-6"><span class="num" style="color:var(--text);font-weight:700;font-size:15px">${esc(items[i].phone_name)}</span>
+      <div class="stack gap-6">${slots[i]?.phone ? `<div class="cmp-head-img">${phoneStage(slots[i].phone)}</div>` : ""}
+      <span class="num" style="color:var(--text);font-weight:700;font-size:15px">${esc(items[i].phone_name)}</span>
       ${best === i ? `<span class="badge badge-fair" style="align-self:flex-start">${icons.check}${esc(t("compare.bestValue"))}</span>` : ""}</div></th>`;
 
   $("#c-result", S.el).innerHTML = `

@@ -1,4 +1,4 @@
-"""خشتەکانی بنکەی زانیاری: users و predictions."""
+"""خشتەکانی بنکەی زانیاری: users، predictions و settings."""
 from datetime import datetime, timezone
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String
@@ -44,3 +44,13 @@ class Prediction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
     user: Mapped[User] = relationship(back_populates="predictions")
+
+
+class Setting(Base):
+    """ڕێکخستنی گشتیی سایتەکە کە Admin لە ماڵپەڕەکەوە دەیگۆڕێت (بۆ نموونە نرخی دۆلار بە دینار)."""
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(80), nullable=True)

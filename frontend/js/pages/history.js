@@ -2,6 +2,7 @@
 import { api } from "../api.js";
 import { href } from "../app.js";
 import { lineChart } from "../charts.js";
+import { phoneThumb } from "../components/phoneCard.js";
 import { icons } from "../icons.js";
 import { t } from "../i18n.js";
 import { $, confirmDialog, debounce, emptyState, errorMessage, esc, money, relTime, toast, verdictBadge } from "../ui.js";
@@ -86,7 +87,7 @@ function paint() {
       <th>${esc(t("predict.rangeTitle"))}</th><th>${esc(t("history.result"))}</th><th>${esc(t("history.when"))}</th><th><span class="sr-only">${esc(t("common.actions"))}</span></th></tr></thead>
     <tbody>${S.items.map((p) => `
       <tr>
-        <td class="num" style="font-weight:700">${esc(p.phone_name)}</td>
+        <td><span class="tbl-phone">${phoneThumb(p)}<span class="num" style="font-weight:700">${esc(p.phone_name)}</span></span></td>
         <td class="num muted">${esc(p.ram_gb ?? "—")} / ${esc(p.storage_gb ?? "—")} GB</td>
         <td class="num" style="font-weight:700">${esc(money(p.price))}</td>
         <td class="num muted">${esc(money(p.low))} – ${esc(money(p.high))}</td>

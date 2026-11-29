@@ -2,11 +2,12 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..database import get_db
 from ..deps import api_error, require_admin
-from ..models import Prediction, User
-from ..schemas import UserUpdate
-from ..services import prediction_out, user_out
+from ..models import Prediction, Setting, User
+from ..schemas import IqdRateIn, UserUpdate
+from ..services import IQD_RATE_KEY, iqd_rate, prediction_out, user_out
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
 
@@ -56,3 +57,22 @@ def recent_predictions(limit: int = Query(20, ge=1, le=100), db: Session = Depen
     rows = db.execute(select(Prediction, User.name).join(User, User.id == Prediction.user_id)
                       .order_by(Prediction.created_at.desc()).limit(limit)).all()
     return {"items": [{**prediction_out(p), "user_name": name} for p, name in rows]}
+
+
+@router.get("/iqd-rate")
+def get_iqd_rate(db: Session = Depends(get_db), _=Depends(require_admin)):
+    return iqd_rate(db, settings.IQD_PER_USD)
+
+
+@router.put("/iqd-rate")
+def set_iqd_rate(body: IqdRateIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """نرخی دۆلار بە دینار (بۆ پیشاندانی نرخەکان بە IQD). نرخی بازاڕ ڕۆژانە دەگۆڕێت."""
+    row = db.get(Setting, IQD_RATE_KEY)
+    value = str(round(body.iqd_per_usd, 2))
+    if row is None:
+        db.add(Setting(key=IQD_RATE_KEY, value=value, updated_by=admin.name))
+    else:
+        row.value = value
+        row.updated_by = admin.name
+    db.commit()
+    return iqd_rate(db, settings.IQD_PER_USD)

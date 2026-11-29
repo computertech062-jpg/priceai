@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { icons } from "../icons.js";
 import { t } from "../i18n.js";
-import { store } from "../store.js";
+import { emit, store } from "../store.js";
 import { $, confirmDialog, debounce, emptyState, errorMessage, esc, money, relTime, toast, verdictBadge } from "../ui.js";
 
 let S = null;
@@ -13,6 +13,24 @@ export async function render(el) {
   el.innerHTML = `
     <div class="container page">
       <div class="page-head"><div><h1 class="page-title">${esc(t("admin.title"))}</h1><p class="page-sub">${esc(t("admin.sub"))}</p></div></div>
+      <section class="card stack gap-16 rate-card" style="margin-bottom:16px" aria-labelledby="rate-title">
+        <div class="row wrap between gap-12" style="align-items:flex-start">
+          <div class="stack gap-4" style="max-width:640px">
+            <h2 class="card-title" id="rate-title">${esc(t("admin.rateTitle"))}</h2>
+            <p class="hint">${esc(t("admin.rateHint"))}</p>
+          </div>
+          <span class="hint" id="rate-updated"></span>
+        </div>
+        <form class="rate-form" id="rate-form" novalidate>
+          <div class="field" style="flex:1 1 260px">
+            <label for="rate-in">${esc(t("admin.rateLabel"))}</label>
+            <div class="input-group"><input class="input input-num" id="rate-in" type="number" inputmode="decimal"
+              min="50000" max="500000" step="any" placeholder="166750" required><span class="unit">IQD</span></div>
+          </div>
+          <div class="rate-preview"><span class="faint">1 $ =</span> <strong class="num" id="rate-one">—</strong></div>
+          <button class="btn btn-primary" type="submit" id="rate-save">${esc(t("admin.rateSave"))}</button>
+        </form>
+      </section>
       <section class="card stack gap-16" style="margin-bottom:16px">
         <div class="row wrap between gap-12">
           <h2 class="card-title">${esc(t("admin.users"))} <span class="faint num" id="a-count"></span></h2>
@@ -28,6 +46,7 @@ export async function render(el) {
       </section>
     </div>`;
   $("#a-q", el).addEventListener("input", debounce(() => loadUsers($("#a-q", el).value), 250));
+  setupRate(el);
   await Promise.all([loadUsers(""), loadPreds()]);
 }
 
@@ -108,4 +127,56 @@ async function loadPreds() {
   } catch (e) {
     $("#a-preds", S.el).innerHTML = `<p class="muted">${esc(errorMessage(e))}</p>`;
   }
+}
+
+// ---------------- نرخی دۆلار بە دینار (ڕۆژانە دەگۆڕێت) ----------------
+// بە شێوەی بازاڕی عێراق دەنووسرێت: نرخی 100 دۆلار (بۆ نموونە 166750)، بەڵام بۆ 1 دۆلار پاشەکەوت دەکرێت
+const fmtRate = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+function setupRate(el) {
+  const input = $("#rate-in", el);
+  const one = $("#rate-one", el);
+  const preview = () => {
+    const v = parseFloat(input.value) / 100;
+    one.textContent = Number.isFinite(v) && v > 0 ? `${fmtRate(v)} IQD` : "—";
+  };
+  const showUpdated = (r) => {
+    $("#rate-updated", el).textContent = r.updated_at
+      ? t("admin.rateUpdated", { d: relTime(r.updated_at), by: r.updated_by || "Admin" })
+      : t("admin.rateDefault");
+  };
+  input.addEventListener("input", preview);
+  api.adminIqdRate().then((r) => {
+    if (!S) return;
+    input.value = String(Math.round(r.iqd_per_usd * 100));
+    preview();
+    showUpdated(r);
+  }).catch((e) => toast(errorMessage(e), "error"));
+
+  $("#rate-form", el).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const perUsd = parseFloat(input.value) / 100;
+    if (!Number.isFinite(perUsd) || perUsd < 500 || perUsd > 5000) {
+      input.setAttribute("aria-invalid", "true");
+      toast(t("admin.rateInvalid"), "error");
+      input.focus();
+      return;
+    }
+    input.removeAttribute("aria-invalid");
+    const btn = $("#rate-save", el);
+    btn.setAttribute("aria-busy", "true");
+    try {
+      const r = await api.adminSetIqdRate(Math.round(perUsd * 100) / 100);
+      store.iqdRate = r.iqd_per_usd;
+      store.iqdUpdatedAt = r.updated_at;
+      showUpdated(r);
+      emit(); // سەرەوە و خوارەوەی پەڕەکە بە نرخی نوێ
+      loadPreds(); // نرخەکانی خشتەی خوارەوەش بە نرخی نوێ
+      toast(`${t("admin.rateSaved")}: 1 $ = ${fmtRate(r.iqd_per_usd)} IQD`);
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      btn.removeAttribute("aria-busy");
+    }
+  });
 }

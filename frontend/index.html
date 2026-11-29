@@ -20,7 +20,28 @@
       document.documentElement.dataset.theme = theme;
       if (s.lang === "en") { document.documentElement.lang = "en"; document.documentElement.dir = "ltr"; }
       else if (s.lang === "ar") { document.documentElement.lang = "ar"; document.documentElement.dir = "rtl"; }
+      document.documentElement.dataset.currency = s.currency === "IQD" ? "IQD" : "USD";
     } catch (e) {}
+  </script>
+  <script>
+    // نوێکردنەوەی خۆکار: ئەگەر وێبگەڕ JS ی کۆنی لە کاشدا بووبێت، سێرڤەر کاشەکە پاک دەکاتەوە (Clear-Site-Data)
+    // و ئەم پەڕەیە تەنها یەکجار دووبارە بار دەبێتەوە. ئەگەر JS ـەکە نوێ بێت (__PAI_BUILD) هیچ ناکات.
+    (function () {
+      var BUILD = "2026-11-30";
+      try {
+        fetch("/api/config", { credentials: "same-origin" }).then(function (r) {
+          if (!r.headers.get("clear-site-data")) return;
+          var check = function () {
+            if (window.__PAI_BUILD !== BUILD && !sessionStorage.getItem("pai-reloaded")) {
+              sessionStorage.setItem("pai-reloaded", "1");
+              location.reload();
+            }
+          };
+          if (document.readyState === "complete") setTimeout(check, 300);
+          else window.addEventListener("load", function () { setTimeout(check, 300); });
+        }).catch(function () {});
+      } catch (e) {}
+    })();
   </script>
 </head>
 <body>
