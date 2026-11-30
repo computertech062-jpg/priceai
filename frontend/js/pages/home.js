@@ -156,12 +156,12 @@ function previewCard() {
           <div class="row gap-14" style="align-items:center;min-width:0">
             <div class="hp-img" id="hp-img"><div class="pc-stage skeleton"></div></div>
             <div class="stack gap-4" style="min-width:0"><span class="faint" style="font-size:13px">${esc(t("home.previewLabel"))}</span>
-              <span class="num hp-name" id="hp-name">Galaxy A55</span></div>
+              <span class="num hp-name" id="hp-name">Apple iPhone 17 Pro</span></div>
           </div>
           <span class="badge badge-fair" id="hp-badge"><span class="dot"></span>${esc(t("verdict.fair"))}</span>
         </div>
         <div class="row wrap gap-8" style="margin-bottom:22px" id="hp-chips">
-          ${["8 GB RAM", "128 GB", "50 MP", "5000 mAh"].map((c) => `<span class="chip">${c}</span>`).join("")}
+          ${["12 GB RAM", "256 GB", "48 MP", "3,988 mAh"].map((c) => `<span class="chip">${c}</span>`).join("")}
         </div>
         <div class="faint" style="font-size:14px">${esc(t("predict.estimated"))}</div>
         <div class="result-price" id="hp-price" style="font-size:60px;text-align:start;margin:6px 0 4px">$ ···</div>
@@ -225,11 +225,20 @@ function setupRail(el) {
 
 // ---------------- کارتی سەرەوە: مۆبایلە بەناوبانگەکان، یەک لە دوای یەک ----------------
 // هەر مۆبایلێک: نرخی ڕاستەقینەی AI، 3 هۆکاری سەرەکی (SHAP)، نرخی بازاڕ و بڕیار. save:false (مێژوو ناگۆڕێت).
-const SHOWCASE = ["samsung-galaxy-a55", "apple-iphone-17-pro", "samsung-galaxy-s25",
-  "xiaomi-redmi-note-15", "google-pixel-10", "xiaomi-15"];
-// دوگمەکانی «Popular» ← هەمان مۆبایل لە کارتەکەدا
+// 4 مۆبایلی جێگیر (هەمان دوگمەکانی «Popular») + 2 مۆبایلی هەڕەمەکی لە 2025 بەدواوە، لە هەر سەردانێکدا جیاواز
 const CHIP_PHONE = { "iPhone 17 Pro": "apple-iphone-17-pro", "Galaxy S25": "samsung-galaxy-s25",
   "Redmi Note 15": "xiaomi-redmi-note-15", "Pixel 10": "google-pixel-10" };
+const FIXED = Object.values(CHIP_PHONE);
+const RANDOM_COUNT = 2;
+const RANDOM_FROM_YEAR = 2025;
+
+// مۆبایلە هەڕەمەکییەکان (بێ دووبارەکردنەوەی جێگیرەکان، تەنها ئەوانەی وێنە و نرخی بازاڕیان هەیە)
+async function randomPhones() {
+  const r = await api.browse({ year: RANDOM_FROM_YEAR, sort: "random", limit: RANDOM_COUNT + FIXED.length });
+  const ids = r.items.filter((p) => p.image && p.price_max && !FIXED.includes(p.id))
+    .slice(0, RANDOM_COUNT).map((p) => p.id);
+  return Promise.all(ids.map((id) => api.phone(id).catch(() => null)));
+}
 
 async function setupShowcase(el) {
   const box = el.querySelector("#hp-showcase");
@@ -322,8 +331,13 @@ async function setupShowcase(el) {
 
   try {
     await ensureSchema(); // ناوی تایبەتمەندییەکان بۆ «بۆچی ئەم نرخە؟»
-    const phones = await Promise.all(SHOWCASE.map((id) => api.phone(id).catch(() => null)));
+    const [fixed, extra] = await Promise.all([
+      Promise.all(FIXED.map((id) => api.phone(id).catch(() => null))),
+      randomPhones().catch(() => []), // ئەگەر سەرنەکەوت، تەنها 4 جێگیرەکە
+    ]);
     if (!box.isConnected) return;
+    // تێکەڵکردن: جێگیر، هەڕەمەکی، جێگیر، جێگیر، هەڕەمەکی، جێگیر (مۆبایلی نوێ زوو دەردەکەوێت)
+    const phones = [fixed[0], extra[0], fixed[1], fixed[2], extra[1], fixed[3]];
     slides = phones.filter(Boolean).map((phone) => ({
       phone, cfg: phone.configs.find((c) => c.price_usd) || phone.configs[0],
     }));

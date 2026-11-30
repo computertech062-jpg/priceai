@@ -5,6 +5,7 @@
 import csv
 import difflib
 import math
+import random
 import re
 import unicodedata
 from pathlib import Path
@@ -272,6 +273,8 @@ class Catalog:
             items.sort(key=lambda p: p["_norm"])
         elif sort == "deal":  # زۆرترین داشکان بەرامبەر نرخی AI لە سەرەوە (مۆبایلی بێ زانیاری لە کۆتایی)
             items.sort(key=lambda p: (not _deal(p), p["deal"]["pct"] if _deal(p) else 0))
+        elif sort == "random":  # بۆ کارتی پەڕەی سەرەکی: هەر داواکارییەک مۆبایلی جیاواز
+            random.shuffle(items)
 
         return {
             "total": len(items), "offset": offset, "limit": limit, "sort": sort,

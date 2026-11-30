@@ -174,6 +174,13 @@ def test_browse_all_phones(client):
     assert all(i["price_min"] <= 150 and i["has_5g"] == 1 for i in cheap)
     assert client.get("/api/phones", params={"sort": "bogus"}).status_code == 422
 
+    # ڕیزکردنی هەڕەمەکی (کارتی پەڕەی سەرەکی): فلتەری ساڵ ڕەچاو دەکرێت و هەر جارێک ڕیزی جیاوازە
+    picks = [client.get("/api/phones", params={"sort": "random", "year": 2025, "limit": 6}).json()
+             for _ in range(3)]
+    assert all(len(p["items"]) == 6 for p in picks)
+    assert all(i["release_year"] >= 2025 for p in picks for i in p["items"])
+    assert len({tuple(i["id"] for i in p["items"]) for p in picks}) > 1
+
 
 def test_deals_match_prediction(client):
     """نیشانەی مامەڵە لە لیستەکەدا هەمان نرخی AI ی پەڕەی پێشبینییە."""
